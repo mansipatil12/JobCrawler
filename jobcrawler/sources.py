@@ -316,7 +316,13 @@ def microsoft(name: str, slug: str = "", search: str = "") -> list[dict]:
                          params={"domain": "microsoft.com", "query": "", "location": "India",
                                  "start": start, "sort_by": "timestamp"},
                          headers=BROWSER, timeout=TIMEOUT)
-        # Rate-limited part-way: keep the newest pages already fetched.
+        # Microsoft throttles bursts: wait and retry, and if it is still
+        # throttling part-way through, keep the newest pages already fetched.
+        for wait in (5, 15):
+            if r.status_code != 429:
+                break
+            time.sleep(wait)
+            r = requests.get(r.url, headers=BROWSER, timeout=TIMEOUT)
         if r.status_code == 429 and out:
             break
         r.raise_for_status()

@@ -31,6 +31,21 @@ CREATE INDEX IF NOT EXISTS idx_first_seen ON jobs(first_seen);
 CREATE TABLE IF NOT EXISTS runs (
     ts INTEGER PRIMARY KEY, new_count INTEGER, closed_count INTEGER, errors TEXT
 );
+-- One row per crawl attempt, successful or not, so the dashboard can show
+-- what ran, what failed and what was missed.
+CREATE TABLE IF NOT EXISTS crawls (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started     REAL NOT NULL,
+    finished    REAL,
+    trigger     TEXT NOT NULL,          -- scheduled | manual | terminal
+    status      TEXT NOT NULL,          -- running | ok | partial | failed
+    new_count   INTEGER,
+    closed_count INTEGER,
+    companies   INTEGER,
+    failed      TEXT,                   -- newline-separated "Company: error"
+    emailed     INTEGER,                -- jobs emailed after the crawl, NULL = no email step
+    message     TEXT
+);
 """
 
 
@@ -199,6 +214,30 @@ class Store:
         self.db.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?)",
                         (int(time.time()), new_count, closed_count, "\n".join(errors)))
         self.db.commit()
+
+    # -- crawl log ------------------------------------------------------------
+    def start_crawl(self, trigger: str) -> int:
+        cur = self.db.execute(
+            "INSERT INTO crawls (started, trigger, status) VALUES (?, ?, 'running')",
+            (time.time(), trigger))
+        self.db.commit()
+        return cur.lastrowid
+
+    def finish_crawl(self, crawl_id: int, status: str, **fields) -> None:
+        cols = {"finished": time.time(), "status": status, **fields}
+        sets = ", ".join(f"{k} = ?" for k in cols)
+        self.db.execute(f"UPDATE crawls SET {sets} WHERE id = ?", (*cols.values(), crawl_id))
+        self.db.commit()
+
+    def recent_crawls(self, limit: int = 20) -> list[dict]:
+        rows = [dict(r) for r in self.db.execute(
+            "SELECT * FROM crawls ORDER BY started DESC LIMIT ?", (limit,))]
+        # A crawl still 'running' long after it started was killed (Mac slept
+        # mid-run, process crashed); report it as failed rather than forever busy.
+        for r in rows:
+            if r["status"] == "running" and time.time() - r["started"] > 1800:
+                r["status"], r["message"] = "failed", "interrupted before finishing"
+        return rows
 
     def stats(self) -> dict:
         row = self.db.execute(

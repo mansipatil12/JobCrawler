@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 import time
 from pathlib import Path
@@ -237,16 +238,22 @@ def fits_degree(job: dict) -> bool:
 
 # ---------------------------------------------------------------------------
 
-def cmd_scan(cfg: dict, store: Store, quiet: bool = False) -> dict:
+def cmd_scan(cfg: dict, store: Store, quiet: bool = False, on_fetch=None) -> dict:
     all_jobs: list[dict] = []
     errors: list[str] = []
     healthy_companies: list[str] = []
 
     # Boards are independent and mostly network wait, so fetch several at once.
     entries = cfg.get("companies", [])
+    results: dict[int, tuple] = {}
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(sources.fetch_company, entries))
-    for entry, (jobs, err) in zip(entries, results):
+        futures = {pool.submit(sources.fetch_company, e): i for i, e in enumerate(entries)}
+        for n, fut in enumerate(as_completed(futures), 1):
+            i = futures[fut]
+            results[i] = fut.result()
+            if on_fetch:
+                on_fetch(entries[i], *results[i], n, len(entries))
+    for entry, (jobs, err) in zip(entries, (results[i] for i in range(len(entries)))):
         if err:
             errors.append(f"{entry['name']}: {err}")
         else:
@@ -472,10 +479,11 @@ def cmd_scan(cfg: dict, store: Store, quiet: bool = False) -> dict:
             cost = f" · ${scorer.cost_usd():.4f}"
         print(f"\n{len(new)} new · {len(closed)} closed · {scored} scored · "
               f"{len(errors)} errors{cost}")
-    return {"new": len(new), "closed": len(closed), "errors": errors}
+    return {"new": len(new), "closed": len(closed), "errors": errors, "companies": len(entries)}
 
 
-def cmd_digest(cfg: dict, store: Store, days: float, dry_run: bool) -> None:
+def cmd_digest(cfg: dict, store: Store, days: float, dry_run: bool) -> int:
+    """Email the last day's openings. Returns how many jobs were sent."""
     llm_cfg = cfg.get("llm", {})
     min_score = llm_cfg.get("min_score", 0)
     scoring_on = llm_cfg.get("provider", "none") not in ("none", None, "")
@@ -514,10 +522,10 @@ def cmd_digest(cfg: dict, store: Store, days: float, dry_run: bool) -> None:
         out.write_text(html)
         print(text)
         print(f"\nPreview written to {out}")
-        return
+        return 0
     if not pending and not closed:
         print("Nothing to report; no email sent.")
-        return
+        return 0
 
     count = len(pending)
     subject = f"JobCrawler — {count} new opening{'s' if count != 1 else ''}"
@@ -525,6 +533,7 @@ def cmd_digest(cfg: dict, store: Store, days: float, dry_run: bool) -> None:
     store.mark_notified([r["id"] for r in pending])   # all of them, not just the shown ones
     print(f"Sent to {cfg['email']['to']}: {len(new)} shown of {count} new, "
           f"{len(closed)} closed.")
+    return count
 
 
 def cmd_alert(cfg: dict, store: Store, dry_run: bool) -> None:
@@ -606,6 +615,28 @@ def cmd_list(store: Store, days: int) -> None:
         print(f"{r['title'][:60]:<60} {r['company'][:18]:<18} {r['url']}")
 
 
+def crawl(cfg: dict, store: Store, trigger: str, email: bool, days: float = 0.5,
+          on_fetch=None, quiet: bool = False) -> dict:
+    """Scan (and optionally email), recording the attempt in the crawl log
+    whatever happens, so a failure is visible and can be retried."""
+    crawl_id = store.start_crawl(trigger)
+    try:
+        res = cmd_scan(cfg, store, quiet=quiet, on_fetch=on_fetch)
+        sent = cmd_digest(cfg, store, days, False) if email else None
+    except Exception as e:  # noqa: BLE001 - logged, then re-raised for the caller
+        store.finish_crawl(crawl_id, "failed", message=f"{type(e).__name__}: {e}"[:500])
+        raise
+    errors = res["errors"]
+    # Every board failing is a failed crawl (usually no network), not a partial one.
+    status = "failed" if errors and len(errors) >= res["companies"] else "partial" if errors else "ok"
+    store.finish_crawl(crawl_id, status, new_count=res["new"], closed_count=res["closed"],
+                       companies=res["companies"], failed="\n".join(errors)[:4000] or None,
+                       emailed=sent,
+                       message="every company failed to load - check the internet connection"
+                       if status == "failed" else None)
+    return {**res, "status": status, "emailed": sent}
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="jobcrawler")
     p.add_argument("--config", default=str(ROOT / "config.yaml"))
@@ -624,12 +655,12 @@ def main(argv=None) -> None:
     cfg = load_config(Path(args.config))
     store = Store(ROOT / "jobcrawler.db")
 
-    if args.cmd == "scan":
-        cmd_scan(cfg, store)
+    if args.cmd in ("scan", "run"):
+        # launchd names the job in XPC_SERVICE_NAME; anything else is a person.
+        trigger = "scheduled" if "jobcrawler" in os.environ.get("XPC_SERVICE_NAME", "") else "terminal"
+        crawl(cfg, store, trigger, email=args.cmd == "run" and not getattr(args, "dry_run", False),
+              days=getattr(args, "days", 0.5))
     elif args.cmd == "digest":
-        cmd_digest(cfg, store, args.days, args.dry_run)
-    elif args.cmd == "run":
-        cmd_scan(cfg, store)
         cmd_digest(cfg, store, args.days, args.dry_run)
     elif args.cmd == "list":
         cmd_list(store, args.days)

@@ -1,6 +1,8 @@
 # secrets and personal data — never commit these
 run.sh
 config.yaml
+config.yaml.bak
+config.yaml.tmp
 # anchored to the repo root: an unanchored `resume.*` also matches
 # jobcrawler/resume.py, which is source, not personal data.
 /resume.*

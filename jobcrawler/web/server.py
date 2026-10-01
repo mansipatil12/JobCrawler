@@ -14,14 +14,14 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 
-from .. import sources
-from ..cursor import CursorError
-from ..llm import RateLimited
-from ..main import ROOT, get_profile, get_scorer, load_config, passes_filters, role_family
+from .. import settings as settings_mod
+from .. import sources  # noqa: F401 - tests patch sources.fetch_company through here
+from ..main import ROOT, crawl, get_scorer, load_config, role_family
 from ..resume import build_details, extract_text, parse_details
 from ..store import Store
 
@@ -135,7 +135,8 @@ def state():
         j["mode"] = _mode(j["location"])
         jobs.append(j)
     day_ago = time.time() - 86400
-    last = s.db.execute("SELECT MAX(ts) FROM runs").fetchone()[0]
+    last_rows = s.recent_crawls(1)
+    last = last_rows[0] if last_rows else None
     to = c.get("email", {}).get("to") or []
     threshold = c.get("llm", {}).get("min_score", 0)
     return {
@@ -151,7 +152,8 @@ def state():
             "threshold": threshold,
         },
         "schedule": {
-            "last_run": last,
+            "last_run": last["started"] if last else None,
+            "last_status": last["status"] if last else None,
             "next_run": _next_run(dt.datetime.now()),
             "recipients": len(to) if isinstance(to, list) else 1,
         },
@@ -180,8 +182,8 @@ def job(job_id: str):
     return d
 
 
-def _scan_events(limit: int):
-    """Generator of SSE events. Fetch first, then score, emitting per job."""
+def _scan_events(limit: int, email: bool = False):
+    """Generator of SSE events for a crawl started from the dashboard."""
     c = cfg()
     started = time.time()
     q: queue.Queue = queue.Queue()
@@ -194,76 +196,15 @@ def _scan_events(limit: int):
         # worker opens its own rather than borrowing the request thread's.
         s = store()
         try:
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+            def on_fetch(entry, jobs, err, done, of):
+                emit("fetch", company=entry["name"], count=len(jobs), error=err or "",
+                     done=done, of=of)
 
-            all_jobs, healthy = [], []
-            entries = c.get("companies", [])
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                futures = {pool.submit(sources.fetch_company, e): e for e in entries}
-                for n, fut in enumerate(as_completed(futures), 1):
-                    entry = futures[fut]
-                    jobs, err = fut.result()
-                    if not err:
-                        healthy.append(entry["name"])
-                        all_jobs.extend(jobs)
-                    emit("fetch", company=entry["name"], count=len(jobs), error=err or "",
-                         done=n, of=len(entries))
-            disc = c.get("discovery", {})
-            if disc.get("enabled"):
-                jobs, _ = sources.discover(disc.get("queries", []), disc.get("max_per_query", 40))
-                all_jobs.extend(jobs)
-                emit("fetch", company="discovery", count=len(jobs), error="")
-
-            kept = [j for j in all_jobs if passes_filters(j, c.get("filters", {}))]
-            desc = {j["id"]: j["description"] for j in kept}
-            new = s.upsert(kept)
-            closed = s.mark_closed(healthy)
-            emit("fetched", new=len(new), closed=len(closed), total=len(kept))
-
-            if c.get("llm", {}).get("provider", "none") == "none":
-                emit("done", scored=0, elapsed=round(time.time() - started, 1))
-                return
-
-            scorer = get_scorer(c)
-            prof = get_profile(c, scorer)
-            rows = s.unscored(limit)
-            emit("scoring", count=len(rows), backlog=s.unscored_count())
-
-            # A batched backend (Cursor) judges many postings per agent run, so
-            # chunk; a per-job backend gets chunks of one and behaves as before.
-            batched = hasattr(scorer, "score_batch")
-            size = int(c.get("llm", {}).get("batch_size", getattr(scorer, "batch_size", 25)))
-            chunks = ([rows[i:i + size] for i in range(0, len(rows), size)]
-                      if batched else [[r] for r in rows])
-
-            done = 0
-            for chunk in chunks:
-                payload = []
-                for row in chunk:
-                    job = dict(row)
-                    job["description"] = desc.get(row["id"], "")
-                    payload.append(job)
-                emit("looking", id=chunk[0]["id"], company=chunk[0]["company"],
-                     title=(f"scoring {len(chunk)} jobs" if len(chunk) > 1
-                            else chunk[0]["title"]),
-                     domain=chunk[0]["domain"] or "")
-                try:
-                    if batched:
-                        results = scorer.score_batch(prof, payload)
-                    else:
-                        results = {chunk[0]["id"]: scorer.score(prof, payload[0])}
-                except (RateLimited, CursorError) as e:
-                    emit("throttled", message=str(e), scored=done)
-                    break
-                for row in chunk:
-                    score, reason, breakdown = results.get(row["id"], (0, "no result", {}))
-                    s.save_score(row["id"], score, reason, breakdown)
-                    done += 1
-                    emit("scored", id=row["id"], score=score, reason=reason,
-                         breakdown=breakdown, company=row["company"], title=row["title"],
-                         domain=row["domain"] or "", url=row["url"] or "")
-
-            emit("done", scored=done, elapsed=round(time.time() - started, 1))
+            res = crawl(c, s, "manual", email=email, on_fetch=on_fetch, quiet=True)
+            emit("fetched", new=res["new"], closed=res["closed"],
+                 total=s.db.execute("SELECT COUNT(*) FROM jobs WHERE closed_at IS NULL").fetchone()[0])
+            emit("done", status=res["status"], failed=len(res["errors"]),
+                 emailed=res["emailed"], elapsed=round(time.time() - started, 1))
         except Exception as e:  # noqa: BLE001 - always close the stream cleanly
             emit("error", message=f"{type(e).__name__}: {e}"[:300])
         finally:
@@ -284,6 +225,133 @@ def _scan_events(limit: int):
         if item is None:
             break
         yield item
+
+
+def _missed_slots(crawls: list[dict], now: dt.datetime) -> list[dict]:
+    """Scheduled slots (09:00 / 21:00) in the last 3 days with no crawl at all
+    before the next slot - the Mac was off, or launchd never fired. Only slots
+    after the first logged crawl count, so a fresh install shows no misses."""
+    if not crawls:
+        return []
+    first = min(r["started"] for r in crawls)
+    starts = sorted(r["started"] for r in crawls)
+    out = []
+    for day in range(3, -1, -1):
+        for hour in (9, 21):
+            slot = (now - dt.timedelta(days=day)).replace(hour=hour, minute=0, second=0, microsecond=0)
+            nxt = slot + dt.timedelta(hours=12)
+            t0, t1 = slot.timestamp(), min(nxt.timestamp(), now.timestamp())
+            # Give a slot 15 minutes to start before calling it missed.
+            if t0 < first or now.timestamp() < t0 + 900:
+                continue
+            if not any(t0 - 60 <= x < t1 for x in starts):
+                out.append({"started": t0, "trigger": "scheduled", "status": "missed",
+                            "message": "no crawl ran - the Mac was probably off or asleep"})
+    return out
+
+
+@app.get("/api/crawls")
+def crawls():
+    s = store()
+    rows = s.recent_crawls(20)
+    for r in rows:
+        r["failed"] = [x for x in (r.get("failed") or "").split("\n") if x]
+    rows += _missed_slots(rows, dt.datetime.now())
+    rows.sort(key=lambda r: r["started"], reverse=True)
+    return {"crawls": rows[:20], "running": _state["scanning"],
+            "next_run": _next_run(dt.datetime.now())}
+
+
+# --- settings: recipients and companies, saved to config.yaml -------------------
+CONFIG = ROOT / "config.yaml"
+
+
+@app.middleware("http")
+async def same_origin_writes(request: Request, call_next):
+    """Only this page may change settings. Without this, any website open in
+    the browser could POST to localhost and, say, add its own email address
+    as a recipient. Browsers always send Origin on cross-site POSTs."""
+    if request.method in ("POST", "PUT", "DELETE"):
+        origin = request.headers.get("origin", "")
+        host = request.headers.get("host", "")
+        if origin and origin not in (f"http://{host}", f"https://{host}"):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "cross-site request refused"}, status_code=403)
+        if request.headers.get("x-jobcrawler") != "1":
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "missing X-JobCrawler header"}, status_code=403)
+    return await call_next(request)
+
+
+def _bad(e: Exception):
+    raise HTTPException(status_code=400, detail=str(e))
+
+
+class Recipients(BaseModel):
+    recipients: list[str]
+
+
+class Company(BaseModel):
+    name: str
+    board: str
+    slug: str
+    search: str = ""
+    domain: str = ""
+
+
+class Url(BaseModel):
+    url: str
+
+
+@app.get("/api/settings")
+def get_settings():
+    c = cfg()
+    to = c.get("email", {}).get("to") or []
+    in_db = {r[0]: r[1] for r in store().db.execute(
+        "SELECT company, COUNT(*) FROM jobs WHERE closed_at IS NULL GROUP BY company")}
+    return {
+        "recipients": to if isinstance(to, list) else [to],
+        "sender": c.get("email", {}).get("from", ""),
+        "companies": [{**e, "open": in_db.get(e["name"], 0)} for e in c.get("companies", [])],
+        "boards": sorted(sources.BOARDS),
+    }
+
+
+@app.post("/api/settings/recipients")
+def save_recipients(body: Recipients):
+    try:
+        return {"recipients": settings_mod.set_recipients(CONFIG, body.recipients)}
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/companies/detect")
+def detect_company(body: Url):
+    try:
+        found = settings_mod.detect(body.url)
+        found["preview"] = settings_mod.preview(found, cfg().get("filters", {}))
+        return found
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/companies")
+def add_company(body: Company):
+    entry = body.model_dump()
+    try:
+        settings_mod.preview(entry, cfg().get("filters", {}))   # refuse a board that doesn't load
+        return settings_mod.add_company(CONFIG, entry)
+    except ValueError as e:
+        _bad(e)
+
+
+@app.delete("/api/companies/{name}")
+def delete_company(name: str):
+    try:
+        settings_mod.remove_company(CONFIG, name)
+        return {"removed": name}
+    except ValueError as e:
+        _bad(e)
 
 
 @app.get("/api/search")
@@ -312,9 +380,9 @@ def search(q: str = "", limit: int = 4000):
 
 
 @app.get("/api/scan")
-def scan(limit: int = 120):
+def scan(limit: int = 120, email: bool = False):
     return StreamingResponse(
-        _scan_events(limit),
+        _scan_events(limit, email),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
