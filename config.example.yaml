@@ -1,0 +1,241 @@
+# ---- who gets the digest ----
+email:
+  to: [you@example.com]                # one address or a list
+  from: you@example.com        # the Gmail account that sends
+  smtp_host: smtp.gmail.com
+  smtp_port: 587
+  # password comes from the env var JOBCRAWLER_SMTP_PASSWORD (Gmail App Password)
+
+# ---- your resume ----
+resume_path: resume.pdf                # your CV, gitignored
+
+# ---- companies you want watched ----
+# board: greenhouse | lever | ashby | workable | workday | oracle
+# slug:  the company handle on that board
+companies:
+  # search: narrows a huge global board to India postings (Workday / Oracle)
+  # ---- Big tech & Fortune companies with India GCCs ----
+  - { name: 'Google', board: google, slug: 'google', domain: google.com }
+  - { name: 'Microsoft', board: microsoft, slug: 'microsoft', domain: microsoft.com }
+  - { name: 'Amazon', board: amazon, slug: 'amazon', domain: amazon.com }
+  - { name: 'Apple', board: apple, slug: 'apple', domain: apple.com }
+  - { name: 'IBM', board: ibm, slug: 'ibm', domain: ibm.com }
+  - { name: 'NVIDIA', board: workday, slug: 'nvidia/wd5/NVIDIAExternalCareerSite', search: 'India', domain: nvidia.com }
+  - { name: 'JPMorgan Chase', board: oracle, slug: 'jpmc.fa.oraclecloud.com/CX_1001', search: 'India', domain: jpmorganchase.com }
+  - { name: 'Mastercard', board: workday, slug: 'mastercard/wd1/CorporateCareers', search: 'India', domain: mastercard.com }
+  - { name: 'Visa', board: workday, slug: 'visa/wd5/Visa', search: 'India', domain: visa.com }
+  - { name: 'Oracle', board: oracle, slug: 'eeho.fa.us2.oraclecloud.com/CX_1', search: 'India', domain: oracle.com }
+  - { name: 'Cisco', board: workday, slug: 'cisco/wd5/Cisco_Careers', search: 'India', domain: cisco.com }
+  - { name: 'Intel', board: workday, slug: 'intel/wd1/External', search: 'India', domain: intel.com }
+  - { name: 'Dell', board: oracle, slug: 'enterpriseplatform.dell.com/CX_1', search: 'India', domain: dell.com }
+  - { name: 'Accenture', board: workday, slug: 'accenture/wd103/AccentureCareers', search: 'India', domain: accenture.com }
+  - { name: 'Coca-Cola', board: workday, slug: 'coke/wd1/coca-cola-careers', search: 'India', domain: coca-colacompany.com }
+  - { name: 'Adobe', board: workday, slug: 'adobe/wd5/external_experienced', search: 'India', domain: adobe.com }
+  - { name: 'Salesforce', board: workday, slug: 'salesforce/wd12/External_Career_Site', search: 'India', domain: salesforce.com }
+  - { name: 'Fidelity', board: workday, slug: 'fmr/wd1/FidelityCareers', search: 'India', domain: fidelity.com }
+  - { name: 'Target', board: workday, slug: 'target/wd5/targetcareers', search: 'India', domain: target.com }
+  - { name: 'HPE', board: workday, slug: 'hpe/wd5/Jobsathpe', search: 'India', domain: hpe.com }
+  - { name: 'Motorola Solutions', board: workday, slug: 'motorolasolutions/wd5/Careers', search: 'India', domain: motorolasolutions.com }
+  - { name: 'Workday', board: workday, slug: 'workday/wd5/Workday', search: 'India', domain: workday.com }
+  - { name: 'Applied Materials', board: workday, slug: 'amat/wd1/External', search: 'India', domain: appliedmaterials.com }
+  - { name: 'Micron', board: workday, slug: 'micron/wd1/External', search: 'India', domain: micron.com }
+  - { name: 'Analog Devices', board: workday, slug: 'analogdevices/wd1/External', search: 'India', domain: analog.com }
+  - { name: 'NXP', board: workday, slug: 'nxp/wd3/careers', search: 'India', domain: nxp.com }
+  - { name: 'KLA', board: workday, slug: 'kla/wd1/Search', search: 'India', domain: kla.com }
+  - { name: 'Marvell', board: workday, slug: 'marvell/wd1/MarvellCareers', search: 'India', domain: marvell.com }
+  - { name: 'Autodesk', board: workday, slug: 'autodesk/wd1/Ext', search: 'India', domain: autodesk.com }
+  - { name: 'PayPal', board: workday, slug: 'paypal/wd1/jobs', search: 'India', domain: paypal.com }
+  - { name: 'Wells Fargo', board: workday, slug: 'wf/wd1/WellsFargoJobs', search: 'India', domain: wellsfargo.com }
+  - { name: 'Citi', board: workday, slug: 'citi/wd5/2', search: 'India', domain: citi.com }
+  - { name: 'Deutsche Bank', board: workday, slug: 'db/wd3/DBWebsite', search: 'India', domain: db.com }
+  - { name: 'Barclays', board: workday, slug: 'barclays/wd3/External_Career_Site_Barclays', search: 'India', domain: barclays.com }
+  - { name: 'State Street', board: workday, slug: 'statestreet/wd1/Global', search: 'India', domain: statestreet.com }
+  - { name: 'BlackRock', board: workday, slug: 'blackrock/wd1/BlackRock_Professional', search: 'India', domain: blackrock.com }
+  - { name: 'PwC', board: workday, slug: 'pwc/wd3/Global_Experienced_Careers', search: 'India', domain: pwc.com }
+  - { name: "Lowe's", board: workday, slug: 'lowes/wd5/LWS_External_CS', search: 'India', domain: lowes.com }
+  - { name: 'Nike', board: workday, slug: 'nike/wd1/nke', search: 'India', domain: nike.com }
+  - { name: 'Unilever', board: workday, slug: 'unilever/wd3/Unilever_Experienced_Professionals', search: 'India', domain: unilever.com }
+  - { name: '3M', board: workday, slug: '3m/wd1/Search', search: 'India', domain: 3m.com }
+  - { name: 'Chevron', board: workday, slug: 'chevron/wd5/jobs', search: 'India', domain: chevron.com }
+  - { name: 'Boeing', board: workday, slug: 'boeing/wd1/EXTERNAL_CAREERS', search: 'India', domain: boeing.com }
+  - { name: 'Baker Hughes', board: workday, slug: 'bakerhughes/wd5/BakerHughes', search: 'India', domain: bakerhughes.com }
+  - { name: 'Thermo Fisher', board: workday, slug: 'thermofisher/wd5/ThermoFisherCareers', search: 'India', domain: thermofisher.com }
+  - { name: 'Philips', board: workday, slug: 'philips/wd3/jobs-and-careers', search: 'India', domain: philips.com }
+  - { name: 'Medtronic', board: workday, slug: 'medtronic/wd1/MedtronicCareers', search: 'India', domain: medtronic.com }
+  - { name: 'Abbott', board: workday, slug: 'abbott/wd5/abbottcareers', search: 'India', domain: abbott.com }
+  - { name: 'AstraZeneca', board: workday, slug: 'astrazeneca/wd3/Careers', search: 'India', domain: astrazeneca.com }
+  - { name: 'Pfizer', board: workday, slug: 'pfizer/wd1/PfizerCareers', search: 'India', domain: pfizer.com }
+  - { name: 'GSK', board: workday, slug: 'gsk/wd5/GSKCareers', search: 'India', domain: gsk.com }
+  - { name: 'Ciena', board: workday, slug: 'ciena/wd5/Careers', search: 'India', domain: ciena.com }
+
+  # ---- Product / SaaS companies with big India teams ----
+  - { name: 'Atlassian', board: atlassian, slug: 'atlassian', domain: atlassian.com }
+  - { name: 'Databricks', board: greenhouse, slug: 'databricks', domain: databricks.com }
+  - { name: 'Stripe', board: greenhouse, slug: 'stripe', domain: stripe.com }
+  - { name: 'Anthropic', board: greenhouse, slug: 'anthropic', domain: anthropic.com }
+  - { name: 'OpenAI', board: ashby, slug: 'openai', domain: openai.com }
+  - { name: 'ElevenLabs', board: ashby, slug: 'elevenlabs', domain: elevenlabs.io }
+  - { name: 'MongoDB', board: greenhouse, slug: 'mongodb', domain: mongodb.com }
+  - { name: 'GitLab', board: greenhouse, slug: 'gitlab', domain: gitlab.com }
+  - { name: 'Okta', board: greenhouse, slug: 'okta', domain: okta.com }
+  - { name: 'Zscaler', board: greenhouse, slug: 'zscaler', domain: zscaler.com }
+  - { name: 'Rubrik', board: greenhouse, slug: 'rubrik', domain: rubrik.com }
+  - { name: 'Elastic', board: greenhouse, slug: 'elastic', domain: elastic.co }
+  - { name: 'Twilio', board: greenhouse, slug: 'twilio', domain: twilio.com }
+  - { name: 'Coinbase', board: greenhouse, slug: 'coinbase', domain: coinbase.com }
+  - { name: 'Netskope', board: greenhouse, slug: 'netskope', domain: netskope.com }
+  - { name: 'Fivetran', board: greenhouse, slug: 'fivetran', domain: fivetran.com }
+  - { name: 'Confluent', board: ashby, slug: 'confluent', domain: confluent.io }
+  - { name: 'Sprinklr', board: workday, slug: 'sprinklr/wd1/careers', domain: sprinklr.com }
+  - { name: 'Freshworks', board: smartrecruiters, slug: 'Freshworks', domain: freshworks.com }
+  - { name: 'BrowserStack', board: workday, slug: 'browserstack/wd3/External', domain: browserstack.com }
+  - { name: 'Druva', board: greenhouse, slug: 'druva', domain: druva.com }
+  - { name: 'DevRev', board: greenhouse, slug: 'devrev', domain: devrev.ai }
+  - { name: 'Zenoti', board: greenhouse, slug: 'zenoti', domain: zenoti.com }
+  - { name: 'HackerRank', board: greenhouse, slug: 'hackerrank', domain: hackerrank.com }
+  - { name: 'Mindtickle', board: lever, slug: 'mindtickle', domain: mindtickle.com }
+  - { name: 'InMobi', board: greenhouse, slug: 'inmobi', domain: inmobi.com }
+  - { name: 'Hevo Data', board: lever, slug: 'hevodata', domain: hevodata.com }
+  - { name: 'Atlan', board: ashby, slug: 'atlan', domain: atlan.com }
+  - { name: 'Whatfix', board: smartrecruiters, slug: 'whatfix', domain: whatfix.com }
+
+  # ---- Indian consumer / fintech ----
+  - { name: 'Groww', board: greenhouse, slug: 'groww', domain: groww.in }
+  - { name: 'Razorpay', board: greenhouse, slug: 'razorpaysoftwareprivatelimited', domain: razorpay.com }
+  - { name: 'Meesho', board: lever, slug: 'meesho', domain: meesho.com }
+  - { name: 'CRED', board: lever, slug: 'cred', domain: cred.club }
+  - { name: 'Navi', board: ashby, slug: 'navi', domain: navi.com }
+  - { name: 'Swiggy', board: smartrecruiters, slug: 'swiggy', domain: swiggy.com }
+  - { name: 'Paytm', board: lever, slug: 'paytm', domain: paytm.com }
+  - { name: 'Zeta', board: lever, slug: 'zeta', domain: zeta.tech }
+  - { name: 'Nium', board: lever, slug: 'nium', domain: nium.com }
+  - { name: 'FamPay', board: lever, slug: 'fampay', domain: famapp.in }
+  - { name: 'Unacademy', board: smartrecruiters, slug: 'unacademy', domain: unacademy.com }
+  - { name: 'CARS24', board: smartrecruiters, slug: 'cars24', domain: cars24.com }
+  - { name: 'Pocket FM', board: lever, slug: 'pocketfm', domain: pocketfm.com }
+
+  # ---- AI startups ----
+  - { name: 'Sarvam AI', board: ashby, slug: 'sarvam', domain: sarvam.ai }
+  - { name: 'Lyzr', board: teamtailor, slug: 'careers.lyzr.ai', domain: lyzr.ai }
+  - { name: 'Observe.AI', board: greenhouse, slug: 'observeai', domain: observe.ai }
+  - { name: 'SciSpace', board: smartrecruiters, slug: 'typesetio', domain: scispace.com }
+  - { name: 'TrueFoundry', board: greenhouse, slug: 'truefoundry', domain: truefoundry.com }
+  - { name: 'Composio', board: ashby, slug: 'composio', domain: composio.dev }
+  - { name: 'Bolna', board: ashby, slug: 'bolna', domain: bolna.ai }
+  - { name: 'Bureau', board: ashby, slug: 'bureau', domain: bureau.id }
+  - { name: 'SpotDraft', board: ashby, slug: 'spotdraft', domain: spotdraft.com }
+  - { name: 'Planso', board: workable, slug: 'planso', domain: planso.com }
+
+# ---- broad discovery from free aggregators ----
+discovery:
+  enabled: false                       # aggregators are global-remote; off for India-only
+  queries: ["ai engineer", "machine learning engineer", "generative ai",
+            "llm engineer", "python developer", "backend engineer",
+            "full stack developer"]
+  max_per_query: 40
+  expire_after_days: 4                 # aggregators give no "still open" signal,
+                                       # so a listing not re-seen in this long
+                                       # is treated as expired
+
+# ---- filtering ----
+filters:
+  # keep a job only if its title matches one of these (case-insensitive substrings).
+  # empty list = keep everything.
+  title_include: []                    # superseded by roles below
+  # Only titles matching one of these roles are kept. Synonyms are folded:
+  # ML = Machine Learning, SDE = Software Development Engineer,
+  # GenAI = Generative AI, Developer = Engineer. Text after " – " is ignored.
+  roles:
+    Software:
+      - Software Engineer – New Grad
+      - Software Development Engineer I
+      - Associate Software Engineer
+      - Backend Engineer
+      - Python Software Engineer
+      - Platform Engineer
+      - Cloud Engineer
+    AI / ML:
+      - AI Engineer
+      - Machine Learning Engineer
+      - ML Engineer – New Grad
+      - Applied Scientist
+      - Applied ML Engineer
+      - Generative AI Engineer
+      - AI/ML Software Engineer
+      - NLP Engineer
+      - Computer Vision Engineer
+      - Research Engineer
+    Data & Analytics:
+      - Data Scientist – Entry Level
+      - Data Analyst
+      - Product Data Analyst
+      - Business Analyst
+      - Technology Analyst
+      - Analytics Engineer
+      - Decision Scientist
+    GenAI & LLM:
+      - GenAI Engineer
+      - LLM Engineer
+      - AI Application Engineer
+      - RAG Engineer
+      - AI Solutions Engineer
+      - ML Platform Engineer
+      - AI/Automation Engineer
+      - Applied AI Engineer
+  title_exclude: ["senior", "sr.", "sr ", " iii", " iv", "staff", "principal", "principle",
+                  "pmts", "smts", "lmts", "director", "manager", "vp ",
+                  "head of", "lead ", "architect", "10+ years"]
+  degree_filter: true                  # drop jobs needing a Master's/PhD or a
+                                       # non-CS/AI/ML degree; unstated is kept
+  max_experience_years: 1             # drop postings asking for more than this
+                                       # (0-2 yrs counts as 0; unstated is kept)
+  # India only - on-site, hybrid, or remote-within-India.
+  locations: ["india", "bengaluru", "bangalore", "hyderabad", "pune", "mumbai",
+              "navi mumbai", "thane", "delhi", "new delhi", "gurgaon", "gurugram",
+              "noida", "chennai", "kolkata", "ahmedabad", "jaipur", "kochi",
+              "trivandrum", "thiruvananthapuram", "coimbatore", "indore", "chandigarh",
+              "mohali", "nagpur", "vadodara", "mysore", "mysuru", "bhubaneswar",
+              "visakhapatnam", "lucknow"]
+  allow_sponsored: false
+
+# ---- decision model ----
+llm:
+  # xkiro - OpenAI-compatible gateway. Mistral Large 3 is free there and is the
+  # only free frontier-size model with no reasoning mode, which suits this task:
+  # judgement, not deliberation.
+  provider: none               # no scoring: every job that passes the filters is kept
+  model: gpt-4.1-mini
+
+  min_score: 0                  # unused while provider is none
+
+  # --- token economy -----------------------------------------------------
+  # The free tier is a fixed daily budget. Three things keep a full board
+  # inside it:
+  #   triage      - score obviously-hopeless jobs locally for free, so only
+  #                 plausible ones cost tokens (roughly halves the work)
+  #   batch_size  - one request per N jobs, so per-call overhead is amortised
+  #   the budget  - the scan stops while there is still room, and resumes
+  #                 next run; it never exhausts the key
+  triage: false                 # send everything to the model; triage was scoring
+                                # non-senior engineering roles too low on title alone
+  triage_floor: 3               # local score below this is settled locally
+  batch_size: 25
+  tokens_per_batch: 3400        # observed 2.1k-5.2k; the per-batch gate is the real guard
+  daily_token_limit: 1000000    # doubled after Telegram verification
+  max_to_score: 5000
+
+
+# ---- email digest ----
+digest:
+  max_jobs: 100                        # most jobs one email will list
+  max_age_hours: 24                    # only mail jobs posted in the last 24h
+
+# ---- same-day alerts ----
+# The weekly digest is for browsing. This is for employers where a week's
+# delay costs you something: checked hourly, mailed the moment a role appears.
+alerts:
+  # Checked daily. Keep this short - the daily run fetches only these, so a
+  # shortlist is seconds of work where all 55 would be half an hour.
+  companies: [Adobe, Oracle, Atlassian]   # checked daily; keep it short
+  min_score: 6                         # unscored jobs always alert
+  max_per_alert: 15

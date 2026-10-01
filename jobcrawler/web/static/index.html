@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobCrawler</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='.55' stop-color='%237c3aed'/%3E%3Cstop offset='1' stop-color='%23c026d3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url%28%23g%29'/%3E%3Cpath d='M6.5 9.5h5M6.5 13.5h3M6.5 17.5h4' stroke='white' stroke-opacity='.55' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='14' r='6' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M22.4 18.4 26 22' stroke='white' stroke-width='2.8' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='14' r='2.1' fill='%23a3e635'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="/" aria-label="JobCrawler home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#4f46e5"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#c026d3"/></linearGradient></defs>
+        <rect width="32" height="32" rx="10" fill="url(#bm)"/>
+        <path d="M6.5 9.5h5M6.5 13.5h3M6.5 17.5h4" stroke="#fff" stroke-opacity=".55" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="18" cy="14" r="6" fill="none" stroke="#fff" stroke-width="2.6"/>
+        <path d="M22.4 18.4 26 22" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+        <circle cx="18" cy="14" r="2.1" fill="#a3e635"/>
+      </svg>
+      <span class="brand-name">Job<b>Crawler</b></span>
+    </a>
+
+    <div class="nav-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" autocomplete="off" placeholder="Search roles, companies, skills…  ( / )">
+    </div>
+
+    <div class="nav-actions">
+      <div class="next-run" id="next-run" title="Scheduled crawl + email"></div>
+      <button class="icon-btn" id="theme" title="Toggle theme" aria-label="Toggle theme">
+        <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="btn-primary" id="scan">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        <span>Crawl now</span>
+      </button>
+    </div>
+  </div>
+  <div class="progress" id="progress" hidden>
+    <div class="progress-bar"><i id="progress-fill"></i></div>
+    <div class="progress-text" id="progress-text"></div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <div class="eyebrow" id="greeting">Welcome back</div>
+      <h1 id="headline">Fresh roles for you, <span class="grad">crawled twice a day.</span></h1>
+      <p class="sub" id="subline">Loading openings…</p>
+    </div>
+    <div class="kpis">
+      <div class="kpi kpi-accent">
+        <div class="kpi-label">New · last 24h</div>
+        <div class="kpi-value" id="k-fresh">–</div>
+        <div class="kpi-foot">goes out in the next email</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Open matches</div>
+        <div class="kpi-value" id="k-total">–</div>
+        <div class="kpi-foot" id="k-companies">across – companies</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Companies hiring</div>
+        <div class="kpi-value" id="k-hiring">–</div>
+        <div class="kpi-foot" id="k-hiring-foot">with a role for you</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Last crawl</div>
+        <div class="kpi-value small" id="k-last">–</div>
+        <div class="kpi-foot" id="k-watch">– companies watched</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <aside class="filters" id="filters">
+    <div class="filters-head">
+      <span>Filters</span>
+      <button class="link" id="reset">Reset</button>
+    </div>
+
+    <div class="fgroup">
+      <div class="flabel">Posted</div>
+      <div class="segment" id="f-posted">
+        <button data-v="1">24h</button><button data-v="3">3 days</button>
+        <button data-v="7">Week</button><button data-v="0" class="on">Any</button>
+      </div>
+    </div>
+
+    <div class="fgroup">
+      <div class="flabel">Role family</div>
+      <div class="chips" id="f-family"></div>
+    </div>
+
+    <div class="fgroup">
+      <div class="flabel">Work mode</div>
+      <div class="chips" id="f-mode"></div>
+    </div>
+
+    <div class="fgroup">
+      <div class="flabel">City</div>
+      <div class="checklist" id="f-city"></div>
+    </div>
+
+    <div class="fgroup">
+      <div class="flabel">Company</div>
+      <select id="f-company" class="select"><option value="">All companies</option></select>
+    </div>
+
+  </aside>
+
+  <main class="board">
+    <div class="board-head">
+      <div>
+        <h2 id="board-title">All openings</h2>
+        <div class="board-sub" id="board-sub"></div>
+      </div>
+      <div class="board-tools">
+        <button class="btn-ghost mobile-only" id="open-filters">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18M6 12h12M10 19h4"/></svg> Filters
+        </button>
+        <div class="sort">
+          <label for="sort">Sort</label>
+          <select id="sort" class="select">
+            <option value="new">Newest first</option>
+            <option value="company">Company A–Z</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="active-filters" id="active-filters"></div>
+    <div id="list" class="list" aria-live="polite"></div>
+    <button class="btn-ghost more" id="more" hidden>Show more</button>
+  </main>
+
+  <aside class="rail">
+    <div class="card profile-card">
+      <div class="profile-top">
+        <div class="avatar" id="avatar">·</div>
+        <div>
+          <div class="p-name" id="p-name">Your profile</div>
+          <div class="p-meta" id="p-headline"></div>
+        </div>
+      </div>
+      <ul class="exp" id="exp"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span>Role preferences</span>
+        <span class="hint" title="Edit filters.roles in config.yaml">config.yaml</span>
+      </div>
+      <div id="prefs" class="prefs"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span>Top hiring companies</span></div>
+      <div id="tops" class="tops"></div>
+    </div>
+
+    <div class="card schedule-card">
+      <div class="card-head"><span>Delivery</span></div>
+      <div class="sched" id="sched"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <button class="icon-btn drawer-close" id="drawer-close" aria-label="Close">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <div id="drawer-body"></div>
+</aside>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
