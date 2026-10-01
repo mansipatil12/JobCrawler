@@ -27,6 +27,11 @@
       <span class="brand-name">Job<b>Crawler</b></span>
     </a>
 
+    <nav class="tabs" role="tablist">
+      <button class="tab on" data-view="jobs" role="tab" aria-selected="true">Jobs</button>
+      <button class="tab" data-view="outreach" role="tab" aria-selected="false">Outreach</button>
+    </nav>
+
     <div class="nav-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" type="search" autocomplete="off" placeholder="Search roles, companies, skills…  ( / )">
@@ -200,6 +205,88 @@
     </div>
   </aside>
 </div>
+
+<section class="outreach" id="outreach-view" hidden>
+  <div class="o-head">
+    <div>
+      <div class="eyebrow">Recruiter outreach</div>
+      <h1>Email recruiters, one by one.</h1>
+      <p class="sub">Paste addresses, pick a template, check the preview, send. Each recruiter gets their own
+        email from <b id="o-sender">your Gmail</b>, a few seconds apart.</p>
+    </div>
+    <div class="o-quota">
+      <div class="kpi-label">Sent today</div>
+      <div class="kpi-value"><span id="o-today">0</span><span class="of">/<span id="o-limit">40</span></span></div>
+      <div class="quota-bar"><i id="o-quota-fill"></i></div>
+    </div>
+  </div>
+
+  <div class="o-grid">
+    <div class="o-col">
+      <div class="card">
+        <div class="card-head"><span>1 · Recruiters</span><span class="hint" id="o-count-chip">0 valid</span></div>
+        <textarea class="field area" id="o-paste" rows="6" spellcheck="false"
+          placeholder="One per line. Just the email, or: email, name, company, role&#10;priya.sharma@company.com&#10;rahul@startup.in, Rahul Mehta, Startup, Backend Engineer&#10;(you can paste straight from a spreadsheet)"></textarea>
+        <div class="o-defaults">
+          <input class="field" id="o-def-company" placeholder="Company for rows without one">
+          <input class="field" id="o-def-role" placeholder="Role for rows without one">
+        </div>
+        <div class="o-summary" id="o-summary"></div>
+        <div class="o-table-wrap"><table class="o-table" id="o-table"></table></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span>2 · Template</span><span class="dirty" id="t-dirty" hidden>Unsaved changes</span></div>
+        <div class="t-bar">
+          <select class="select" id="t-select"></select>
+          <button class="btn-ghost" id="t-new">New</button>
+          <button class="x-btn" id="t-del" title="Delete this template"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+        </div>
+        <label class="field-label" for="t-name">Template name</label>
+        <input class="field" id="t-name">
+        <label class="field-label" for="t-subject">Subject</label>
+        <input class="field" id="t-subject">
+        <label class="field-label" for="t-body">Body</label>
+        <textarea class="field area tall" id="t-body" rows="14"></textarea>
+        <div class="ph-row"><span class="ph-label">Insert:</span><span id="t-ph"></span></div>
+        <div class="t-actions">
+          <span class="muted small">Sending uses exactly what's in the editor, saved or not.</span>
+          <button class="btn-primary sm" id="t-save"><span>Save template</span></button>
+        </div>
+        <div class="err" id="t-err"></div>
+      </div>
+    </div>
+
+    <div class="o-col">
+      <div class="card sticky-card">
+        <div class="card-head"><span>3 · Preview & send</span>
+          <select class="select mini" id="p-who" title="Preview for"></select></div>
+        <div class="mail">
+          <div class="mail-row"><span>To</span><b id="p-to">—</b></div>
+          <div class="mail-row"><span>Subject</span><b id="p-subject">—</b></div>
+          <div class="mail-body" id="p-body"></div>
+          <div class="mail-att" id="p-att"></div>
+        </div>
+        <label class="inline-check"><input type="checkbox" id="o-attach" checked> Attach my resume</label>
+        <label class="inline-check"><input type="checkbox" id="o-recent"> Include recruiters emailed in the last 14 days</label>
+        <div class="send-bar">
+          <div class="send-info" id="send-info">Add recruiters to send.</div>
+          <button class="btn-primary" id="o-send" disabled><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg><span>Send</span></button>
+        </div>
+        <div class="err" id="o-err"></div>
+        <div class="o-progress" id="o-progress" hidden>
+          <div class="progress-bar"><i id="o-prog-fill"></i></div>
+          <div class="o-prog-row"><span id="o-prog-text"></span><button class="link" id="o-cancel">Stop</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span>Sent log</span><span class="hint" id="o-log-count"></span></div>
+        <ul class="o-log" id="o-log"></ul>
+      </div>
+    </div>
+  </div>
+</section>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer" aria-hidden="true">

@@ -239,3 +239,10 @@ alerts:
   companies: [Adobe, Oracle, Atlassian]   # checked daily; keep it short
   min_score: 6                         # unscored jobs always alert
   max_per_alert: 15
+
+# ---- recruiter outreach (Outreach tab) ----
+# Each recruiter gets their own email from email.from, one at a time.
+outreach:
+  daily_limit: 40          # most outreach emails per day; Gmail flags sudden bulk sending
+  delay_seconds: 4         # pause between emails
+  # my_name: "Your Name"   # signature for {my_name}; defaults to the name on your resume

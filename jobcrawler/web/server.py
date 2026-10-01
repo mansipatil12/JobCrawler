@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 
+from .. import outreach as outreach_mod
 from .. import settings as settings_mod
 from .. import sources  # noqa: F401 - tests patch sources.fetch_company through here
 from ..main import ROOT, crawl, get_scorer, load_config, role_family
@@ -352,6 +353,145 @@ def delete_company(name: str):
         return {"removed": name}
     except ValueError as e:
         _bad(e)
+
+
+# --- recruiter outreach ---------------------------------------------------------------
+DB_PATH = ROOT / "jobcrawler.db"
+
+
+def _odb():
+    s = store()
+    outreach_mod.init(s.db)
+    return s.db
+
+
+def _me(c: dict) -> str:
+    """Name to sign with: config outreach.my_name, else the resume's."""
+    name = (c.get("outreach") or {}).get("my_name")
+    if name:
+        return name
+    cache = ROOT / ".resume_details.json"
+    try:
+        return json.loads(cache.read_text()).get("name", "") if cache.exists() else ""
+    except ValueError:
+        return ""
+
+
+def _limits(c: dict) -> dict:
+    o = c.get("outreach") or {}
+    return {"daily_limit": int(o.get("daily_limit", 40)), "delay_seconds": float(o.get("delay_seconds", 4))}
+
+
+class Template(BaseModel):
+    id: int | None = None
+    name: str
+    subject: str
+    body: str
+
+
+class Paste(BaseModel):
+    text: str
+
+
+class Row(BaseModel):
+    email: str
+    name: str = ""
+    company: str = ""
+    role: str = ""
+    recent: bool = False
+
+
+class Preview(BaseModel):
+    template: Template
+    row: Row
+
+
+class Send(BaseModel):
+    template: Template
+    recipients: list[Row]
+    attach_resume: bool = True
+    allow_recent: bool = False
+
+
+@app.get("/api/outreach")
+def outreach_state():
+    c, db = cfg(), _odb()
+    lim = _limits(c)
+    run = outreach_mod.running()
+    return {
+        "templates": outreach_mod.list_templates(db),
+        "history": outreach_mod.history(db),
+        "sent_today": outreach_mod.sent_today(db),
+        **lim,
+        "me": _me(c),
+        "sender": c.get("email", {}).get("from", ""),
+        "resume": (ROOT / c.get("resume_path", "resume.pdf")).exists(),
+        "resume_name": Path(c.get("resume_path", "resume.pdf")).name,
+        "placeholders": list(outreach_mod.PLACEHOLDERS),
+        "running": run["id"] if run else None,
+    }
+
+
+@app.post("/api/outreach/templates")
+def save_template(body: Template):
+    try:
+        return outreach_mod.save_template(_odb(), body.name, body.subject, body.body, body.id)
+    except ValueError as e:
+        _bad(e)
+
+
+@app.delete("/api/outreach/templates/{tid}")
+def delete_template(tid: int):
+    try:
+        outreach_mod.delete_template(_odb(), tid)
+        return {"deleted": tid}
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/outreach/parse")
+def parse_recipients(body: Paste):
+    return outreach_mod.parse(body.text, _odb())
+
+
+@app.post("/api/outreach/preview")
+def preview_email(body: Preview):
+    c = cfg()
+    me, sender = _me(c), c.get("email", {}).get("from", "")
+    row = body.row.model_dump()
+    return {"subject": outreach_mod.render(body.template.subject, row, me, sender),
+            "body": outreach_mod.render(body.template.body, row, me, sender)}
+
+
+@app.post("/api/outreach/send")
+def send_outreach(body: Send):
+    c = cfg()
+    try:
+        batch = outreach_mod.start(
+            DB_PATH, c["email"], _me(c), [r.model_dump() for r in body.recipients],
+            body.template.model_dump(),
+            (ROOT / c.get("resume_path", "resume.pdf")) if body.attach_resume else None,
+            _limits(c), body.allow_recent)
+    except ValueError as e:
+        _bad(e)
+    return {"id": batch["id"], "total": batch["total"], "skipped": batch["skipped"]}
+
+
+@app.get("/api/outreach/batch/{bid}")
+def batch_status(bid: str):
+    b = outreach_mod.BATCHES.get(bid)
+    if not b:
+        raise HTTPException(status_code=404, detail="unknown batch")
+    return b
+
+
+@app.post("/api/outreach/batch/{bid}/cancel")
+def cancel_batch(bid: str):
+    b = outreach_mod.BATCHES.get(bid)
+    if not b:
+        raise HTTPException(status_code=404, detail="unknown batch")
+    b["cancel"] = True
+    return {"cancelling": bid}
 
 
 @app.get("/api/search")

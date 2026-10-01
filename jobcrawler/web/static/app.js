@@ -571,6 +571,258 @@ function showFound(f, unchecked = false) {
   };
 }
 
+// --- views: Jobs | Outreach --------------------------------------------------------------------------
+function setView(v) {
+  document.body.classList.toggle("view-outreach", v === "outreach");
+  $("outreach-view").hidden = v !== "outreach";
+  for (const t of document.querySelectorAll(".tab")) {
+    t.classList.toggle("on", t.dataset.view === v);
+    t.setAttribute("aria-selected", String(t.dataset.view === v));
+  }
+  store.set("jc-view", v);
+  if (location.hash !== `#${v}`) history.replaceState(null, "", v === "jobs" ? location.pathname : "#outreach");
+  if (v === "outreach") loadOutreach();
+}
+
+// --- outreach --------------------------------------------------------------------------------------------
+const O = { st: null, rows: [], invalid: [], tpl: null, sending: null, poll: null, armed: false };
+const FALLBACK = { name: "there", first_name: "there", company: "your company", role: "a suitable role" };
+
+function effRow(r) {
+  return { ...r, company: r.company || $("o-def-company").value.trim(), role: r.role || $("o-def-role").value.trim() };
+}
+
+function renderText(text, r) {
+  const name = (r.name || "").trim();
+  const v = {
+    name: name || FALLBACK.name, first_name: name ? name.split(/\s+/)[0] : FALLBACK.first_name,
+    company: (r.company || "").trim() || FALLBACK.company, role: (r.role || "").trim() || FALLBACK.role,
+    my_name: O.st?.me || "", my_email: O.st?.sender || "",
+  };
+  return text.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+}
+
+async function loadOutreach() {
+  try { O.st = await api("GET", "/api/outreach"); } catch (e) { toast(e.message); return; }
+  $("o-sender").textContent = O.st.sender || "your Gmail";
+  $("o-today").textContent = O.st.sent_today;
+  $("o-limit").textContent = O.st.daily_limit;
+  $("o-quota-fill").style.width = `${Math.min(100, (O.st.sent_today / O.st.daily_limit) * 100)}%`;
+  if (!O.tpl || !O.st.templates.some((t) => t.id === O.tpl.id)) {
+    if (!O.tpl || O.tpl.id) selectTemplate(O.st.templates[0]);
+  }
+  renderTemplateSelect();
+  $("t-ph").innerHTML = O.st.placeholders.map((p) => `<button class="ph" data-ph="{${p}}">{${p}}</button>`).join(" ");
+  for (const b of $("t-ph").children) b.onclick = () => insertPlaceholder(b.dataset.ph);
+  $("o-attach").disabled = !O.st.resume;
+  if (!O.st.resume) $("o-attach").checked = false;
+  renderLog();
+  renderPreview();
+  if (O.st.running && !O.poll) watchBatch(O.st.running);
+}
+
+function renderTemplateSelect() {
+  const sel = $("t-select");
+  sel.innerHTML = O.st.templates.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")
+    + (O.tpl && !O.tpl.id ? `<option value="" selected>${esc(O.tpl.name || "New template")} (unsaved)</option>` : "");
+  if (O.tpl?.id) sel.value = O.tpl.id;
+}
+
+function selectTemplate(t) {
+  O.tpl = { ...t };
+  $("t-name").value = t.name; $("t-subject").value = t.subject; $("t-body").value = t.body;
+  markDirty();
+  renderPreview();
+}
+
+function editorTemplate() {
+  return { id: O.tpl?.id ?? null, name: $("t-name").value, subject: $("t-subject").value, body: $("t-body").value };
+}
+
+function markDirty() {
+  const e = editorTemplate(), saved = O.st?.templates.find((t) => t.id === e.id);
+  $("t-dirty").hidden = !!saved && saved.name === e.name && saved.subject === e.subject && saved.body === e.body;
+}
+
+let lastField = null;
+function insertPlaceholder(ph) {
+  const el = lastField || $("t-body");
+  const [a, b] = [el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length];
+  el.value = el.value.slice(0, a) + ph + el.value.slice(b);
+  el.focus(); el.selectionStart = el.selectionEnd = a + ph.length;
+  markDirty(); renderPreview();
+}
+
+let parseTimer = null;
+async function parsePaste() {
+  const text = $("o-paste").value;
+  if (!text.trim()) { O.rows = []; O.invalid = []; renderRecipients(); return; }
+  try {
+    const d = await api("POST", "/api/outreach/parse", { text });
+    // Keep any edits made in the table for addresses still present.
+    const prev = new Map(O.rows.map((r) => [r.email, r]));
+    O.rows = d.rows.map((r) => prev.get(r.email) ? { ...r, ...pick(prev.get(r.email)) } : r);
+    O.invalid = d.invalid;
+  } catch (e) { toast(e.message); }
+  renderRecipients();
+}
+const pick = (r) => ({ name: r.name, company: r.company, role: r.role });
+
+function sendable() {
+  const inc = $("o-recent").checked;
+  return O.rows.filter((r) => inc || !r.recent).map(effRow);
+}
+
+function renderRecipients() {
+  const recent = O.rows.filter((r) => r.recent).length;
+  const n = sendable().length;
+  $("o-count-chip").textContent = `${O.rows.length} valid`;
+  const chips = [];
+  if (O.rows.length) chips.push(`<span class="tag mode-Remote">${O.rows.length} recruiters</span>`);
+  if (recent) chips.push(`<span class="tag mode-Hybrid">${recent} emailed in the last 14 days${$("o-recent").checked ? "" : " — skipped"}</span>`);
+  if (O.invalid.length) chips.push(`<span class="tag" style="background:var(--danger-soft);color:var(--danger)" title="${esc(O.invalid.join("\n"))}">${O.invalid.length} ${O.invalid.length === 1 ? "line" : "lines"} without an email — ignored</span>`);
+  $("o-summary").innerHTML = chips.join("");
+  const t = $("o-table");
+  t.innerHTML = O.rows.length ? `<thead><tr><th>Email</th><th>Name</th><th>Company</th><th>Role</th><th></th></tr></thead><tbody></tbody>` : "";
+  const tb = t.querySelector("tbody");
+  O.rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    if (r.recent) tr.className = "recent" + ($("o-recent").checked ? "" : " skip");
+    tr.innerHTML = `<td class="em" title="${esc(r.email)}">${esc(r.email)}</td>
+      <td><input data-k="name" value="${esc(r.name)}" placeholder="—"></td>
+      <td><input data-k="company" value="${esc(r.company)}" placeholder="${esc($("o-def-company").value || "—")}"></td>
+      <td><input data-k="role" value="${esc(r.role)}" placeholder="${esc($("o-def-role").value || "—")}"></td>
+      <td><button class="x-btn" title="Remove">${X_ICON}</button></td>`;
+    for (const inp of tr.querySelectorAll("input")) inp.oninput = () => { O.rows[i][inp.dataset.k] = inp.value; renderPreview(); };
+    tr.querySelector("button").onclick = () => {
+      const email = O.rows[i].email;
+      O.rows.splice(i, 1);
+      $("o-paste").value = $("o-paste").value.split("\n").filter((l) => !l.toLowerCase().includes(email)).join("\n");
+      renderRecipients();
+    };
+    tb.appendChild(tr);
+  });
+  const who = $("p-who"), keep = who.value;
+  who.innerHTML = O.rows.length ? O.rows.map((r) => `<option value="${esc(r.email)}">${esc(r.name || r.email)}</option>`).join("")
+    : `<option value="">Sample recruiter</option>`;
+  if (O.rows.some((r) => r.email === keep)) who.value = keep;
+  updateSendBar();
+  renderPreview();
+}
+
+function renderPreview() {
+  if (!O.st) return;
+  const base = O.rows.find((r) => r.email === $("p-who").value) || O.rows[0]
+    || { email: "recruiter@company.com", name: "Priya Sharma", company: "", role: "" };
+  const r = effRow(base), t = editorTemplate();
+  $("p-to").textContent = r.name ? `${r.name} <${r.email}>` : r.email;
+  $("p-subject").textContent = renderText(t.subject, r) || "—";
+  // Highlight leftover [bracketed notes] from a starter template so they get edited.
+  $("p-body").innerHTML = esc(renderText(t.body, r)).replace(/\[[^\]\n]{3,}\]/g, (m) => `<mark>${m}</mark>`);
+  $("p-att").innerHTML = $("o-attach").checked && O.st.resume
+    ? `<span class="att"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg>${esc(O.st.resume_name)}</span>` : "";
+}
+
+function updateSendBar() {
+  const n = sendable().length, left = O.st ? O.st.daily_limit - O.st.sent_today : 0;
+  const btn = $("o-send");
+  disarm();
+  if (O.sending) return;
+  btn.disabled = !n || n > left;
+  const secs = Math.round(n * (O.st?.delay_seconds ?? 4));
+  $("send-info").innerHTML = !n ? "Add recruiters to send."
+    : n > left ? `<b>${n}</b> emails, but only <b>${Math.max(left, 0)}</b> left today.`
+    : `<b>${n}</b> ${n === 1 ? "email" : "emails"} · about ${secs < 60 ? `${secs}s` : `${Math.ceil(secs / 60)} min`} · ${left - n} left today after`;
+  btn.querySelector("span").textContent = n ? `Send ${n}` : "Send";
+}
+
+function disarm() {
+  O.armed = false;
+  $("o-send").classList.remove("confirm");
+}
+
+async function sendClick() {
+  const t = editorTemplate(), list = sendable();
+  $("o-err").textContent = "";
+  if (/\[[^\]\n]{3,}\]/.test(t.body + t.subject)) {
+    $("o-err").textContent = "The template still has [bracketed] notes — replace them with your own words first.";
+    return;
+  }
+  if (!t.subject.trim() || !t.body.trim()) { $("o-err").textContent = "Subject and body can't be empty."; return; }
+  if (!O.armed) {
+    O.armed = true;
+    const btn = $("o-send");
+    btn.classList.add("confirm");
+    btn.querySelector("span").textContent = `Confirm: email ${list.length}`;
+    setTimeout(() => { if (O.armed) updateSendBar(); }, 5000);
+    return;
+  }
+  disarm();
+  try {
+    const d = await api("POST", "/api/outreach/send", {
+      template: { ...t, name: t.name || "Untitled" }, recipients: list,
+      attach_resume: $("o-attach").checked, allow_recent: $("o-recent").checked,
+    });
+    toast(`Sending ${d.total} ${d.total === 1 ? "email" : "emails"}…`);
+    watchBatch(d.id);
+  } catch (e) { $("o-err").textContent = e.message; }
+}
+
+function watchBatch(id) {
+  O.sending = id;
+  $("o-send").disabled = true;
+  $("o-send").querySelector("span").textContent = "Sending…";
+  $("o-progress").hidden = false;
+  const tick = async () => {
+    let b;
+    try { b = await api("GET", `/api/outreach/batch/${id}`); } catch { clearInterval(O.poll); O.poll = null; O.sending = null; return; }
+    const done = b.sent + b.failed;
+    $("o-prog-fill").style.width = `${b.total ? (done / b.total) * 100 : 100}%`;
+    $("o-prog-text").textContent = b.state === "running"
+      ? `Sent ${b.sent}/${b.total}${b.failed ? ` · ${b.failed} failed` : ""}${b.current ? ` · now ${b.current}` : ""}`
+      : `${b.state === "cancelled" ? "Stopped" : "Done"} · ${b.sent} sent${b.failed ? ` · ${b.failed} failed` : ""}${b.skipped ? ` · ${b.skipped} skipped` : ""}`;
+    if (b.state !== "running") {
+      clearInterval(O.poll); O.poll = null; O.sending = null;
+      if (b.fatal) $("o-err").textContent = b.fatal;
+      toast(b.failed ? `${b.sent} sent, ${b.failed} failed — see the log` : `${b.sent} ${b.sent === 1 ? "email" : "emails"} sent`);
+      setTimeout(() => { $("o-progress").hidden = true; }, 6000);
+      await loadOutreach();
+      renderRecipients();
+    }
+  };
+  tick();
+  O.poll = setInterval(tick, 1000);
+}
+
+function renderLog() {
+  const ul = $("o-log");
+  const h = O.st.history;
+  $("o-log-count").textContent = h.length ? `${h.filter((x) => x.status === "sent").length} sent` : "";
+  if (!h.length) { ul.innerHTML = `<li class="muted" style="display:block">Nothing sent yet.</li>`; return; }
+  ul.innerHTML = h.map((x) => `
+    <li title="${esc(x.error || "")}">
+      <span class="to">${esc(x.name ? `${x.name} · ${x.email}` : x.email)}</span>
+      <span class="stat-chip ${esc(x.status)}">${esc(x.status)}</span>
+      <span class="meta">${esc(x.error && x.status !== "sent" ? x.error : x.subject || "")}</span>
+      <span class="when">${esc(dayClock(x.at))}</span>
+    </li>`).join("");
+}
+
+async function saveTemplate() {
+  const btn = $("t-save");
+  $("t-err").textContent = "";
+  btn.disabled = true;
+  try {
+    const saved = await api("POST", "/api/outreach/templates", editorTemplate());
+    O.tpl = saved;
+    await loadOutreach();
+    selectTemplate(saved);
+    renderTemplateSelect();
+    toast("Template saved");
+  } catch (e) { $("t-err").textContent = e.message; }
+  btn.disabled = false;
+}
+
 // --- crawl history ------------------------------------------------------------------------------
 const ICONS = {
   ok: '<path d="m5 12 5 5 9-10"/>',
@@ -794,6 +1046,36 @@ $("reset").onclick = () => {
 };
 $("more").onclick = () => { shown += PAGE; update(false); };
 $("scan").onclick = startScan;
+for (const t of document.querySelectorAll(".tab")) t.onclick = () => setView(t.dataset.view);
+$("o-paste").addEventListener("input", () => { clearTimeout(parseTimer); parseTimer = setTimeout(parsePaste, 350); });
+for (const id of ["o-def-company", "o-def-role"]) $(id).addEventListener("input", () => { renderRecipients(); });
+$("o-recent").onchange = renderRecipients;
+$("o-attach").onchange = renderPreview;
+$("p-who").onchange = renderPreview;
+for (const id of ["t-name", "t-subject", "t-body"]) {
+  $(id).addEventListener("input", () => { markDirty(); renderPreview(); disarm(); });
+  $(id).addEventListener("focus", () => { if (id !== "t-name") lastField = $(id); });
+}
+$("t-select").onchange = (e) => {
+  if (!$("t-dirty").hidden && !confirm("Discard unsaved changes to this template?")) { renderTemplateSelect(); return; }
+  const t = O.st.templates.find((x) => String(x.id) === e.target.value);
+  if (t) selectTemplate(t);
+  renderTemplateSelect();
+};
+$("t-new").onclick = () => {
+  if (!$("t-dirty").hidden && !confirm("Discard unsaved changes to this template?")) return;
+  selectTemplate({ id: null, name: "New template", subject: "", body: "Hi {first_name},\n\n\n\nBest,\n{my_name}" });
+  renderTemplateSelect(); $("t-dirty").hidden = false; $("t-subject").focus();
+};
+armDelete($("t-del"), async () => {
+  if (!O.tpl?.id) { O.tpl = null; await loadOutreach(); return; }
+  try { await api("DELETE", `/api/outreach/templates/${O.tpl.id}`); O.tpl = null; await loadOutreach(); toast("Template deleted"); }
+  catch (e) { $("t-err").textContent = e.message; }
+  $("t-del").classList.remove("confirm"); $("t-del").innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+});
+$("t-save").onclick = saveTemplate;
+$("o-send").onclick = sendClick;
+$("o-cancel").onclick = () => { if (O.sending) api("POST", `/api/outreach/batch/${O.sending}/cancel`).catch(() => {}); };
 $("open-settings").onclick = openSettings;
 $("manage-settings").onclick = openSettings;
 $("crawl-retry").onclick = startScan;
@@ -813,3 +1095,4 @@ $("sort").value = F.sort;
 $("list").innerHTML = '<div class="skeleton"></div>'.repeat(5);
 loadState().then(loadProfile);
 loadCrawls();
+setView(location.hash === "#outreach" ? "outreach" : (store.get("jc-view") === "outreach" ? "outreach" : "jobs"));
