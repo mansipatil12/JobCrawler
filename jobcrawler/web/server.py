@@ -44,7 +44,14 @@ def store():
 
 @app.get("/")
 def index():
-    return FileResponse(str(STATIC / "index.html"))
+    """Serve the page with asset URLs versioned by file time, so a browser
+    never keeps running an old app.js after an update."""
+    from fastapi.responses import HTMLResponse
+    html = (STATIC / "index.html").read_text()
+    for name in ("app.js", "styles.css"):
+        v = int((STATIC / name).stat().st_mtime)
+        html = html.replace(f"/static/{name}\"", f"/static/{name}?v={v}\"")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/profile")
@@ -134,6 +141,7 @@ def state():
         j["family"] = role_family(j["title"], roles) if roles else None
         j["city"] = _city(j["location"])
         j["mode"] = _mode(j["location"])
+        j["via"] = "LinkedIn" if j["source"] == "linkedin" else "Company site"
         jobs.append(j)
     day_ago = time.time() - 86400
     last_rows = s.recent_crawls(1)
@@ -404,6 +412,7 @@ class Row(BaseModel):
 class Preview(BaseModel):
     template: Template
     row: Row
+    attach_resume: bool = True
 
 
 class Send(BaseModel):
@@ -459,8 +468,9 @@ def preview_email(body: Preview):
     c = cfg()
     me, sender = _me(c), c.get("email", {}).get("from", "")
     row = body.row.model_dump()
-    return {"subject": outreach_mod.render(body.template.subject, row, me, sender),
-            "body": outreach_mod.render(body.template.body, row, me, sender)}
+    att = body.attach_resume
+    return {"subject": outreach_mod.render(body.template.subject, row, me, sender, att),
+            "body": outreach_mod.render(body.template.body, row, me, sender, att)}
 
 
 @app.post("/api/outreach/send")

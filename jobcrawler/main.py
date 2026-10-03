@@ -105,7 +105,8 @@ _ROLE_SYNONYMS = [
     (r"machine[- ]learning", "ml"), (r"artificial intelligence", "ai"),
     (r"generative ai|gen[- ]ai", "genai"), (r"large language models?", "llm"),
     (r"software development engineer|software dev engineer|\bsde\b", "sde"),
-    (r"\bdeveloper\b", "engineer"), (r"[^a-z0-9+#]+", " "),
+    (r"\bdeveloper\b", "engineer"), (r"\bprogramme\b", "program"),
+    (r"\bbusiness intelligence\b", "bi"), (r"[^a-z0-9+#]+", " "),
 ]
 
 
@@ -272,6 +273,25 @@ def cmd_scan(cfg: dict, store: Store, quiet: bool = False, on_fetch=None) -> dic
             print(f"  {'discovery':<20} {len(jobs):>4} found")
 
     kept = [j for j in all_jobs if passes_filters(j, cfg.get("filters", {}))]
+
+    # LinkedIn, via the job-alert emails LinkedIn sends you.
+    li = cfg.get("linkedin_alerts") or {}
+    if li.get("enabled"):
+        from . import linkedin
+        try:
+            li_jobs = [j for j in linkedin.fetch(cfg["email"], li)
+                       if passes_filters(j, cfg.get("filters", {}))]
+            # Prefer the company's own posting when LinkedIn reposts it.
+            open_rows = store.db.execute(
+                "SELECT company, title FROM jobs WHERE closed_at IS NULL AND source != 'linkedin'").fetchall()
+            li_jobs = linkedin.drop_duplicates(li_jobs, kept + [dict(r) for r in open_rows])
+            kept.extend(li_jobs)
+            if not quiet:
+                print(f"  {'LinkedIn alerts':<20} {len(li_jobs):>4} matching")
+        except Exception as e:  # noqa: BLE001 - a mail hiccup must not sink the crawl
+            errors.append(f"LinkedIn alerts: {type(e).__name__}: {e}"[:300])
+            if not quiet:
+                print(f"  {'LinkedIn alerts':<20}    0 open  ⚠ {e}")
     # keep descriptions around for scoring, keyed by id
     desc = {j["id"]: j["description"] for j in kept}
 
@@ -280,6 +300,8 @@ def cmd_scan(cfg: dict, store: Store, quiet: bool = False, on_fetch=None) -> dic
     # Aggregator listings are never absent-confirmed, so they expire on age.
     stale_days = int(cfg.get("discovery", {}).get("expire_after_days", 14))
     closed += store.close_stale(["remotive", "arbeitnow"], stale_days)
+    # LinkedIn gives no "still open" signal either: expire on age.
+    closed += store.close_stale(["linkedin"], int(li.get("expire_after_days", 10)))
 
     # --- score the new arrivals -------------------------------------------
     llm_cfg = cfg.get("llm", {})

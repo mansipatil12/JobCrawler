@@ -137,6 +137,15 @@ discovery:
                                        # so a listing not re-seen in this long
                                        # is treated as expired
 
+# ---- LinkedIn, via your LinkedIn job-alert emails ----
+# Create job alerts on LinkedIn (Jobs > search > "Set alert", daily, by email).
+# Each crawl reads the alert emails in this Gmail account (read-only, nothing is
+# marked read) and adds the jobs that pass your filters below.
+linkedin_alerts:
+  enabled: true
+  lookback_days: 3          # read alerts from the last N days
+  expire_after_days: 10     # LinkedIn has no "closed" signal; drop jobs after this
+
 # ---- filtering ----
 filters:
   # keep a job only if its title matches one of these (case-insensitive substrings).
@@ -173,6 +182,17 @@ filters:
       - Technology Analyst
       - Analytics Engineer
       - Decision Scientist
+      - Product Analyst
+      - Business Intelligence Analyst
+      - BI Analyst
+      - Operations Analyst
+      - Business Operations Analyst
+      - Strategy Analyst
+      - Systems Analyst
+      - Research Analyst
+      - Risk Analyst
+      - Marketing Analyst
+      - Analytics Associate
     GenAI & LLM:
       - GenAI Engineer
       - LLM Engineer
@@ -182,8 +202,25 @@ filters:
       - ML Platform Engineer
       - AI/Automation Engineer
       - Applied AI Engineer
+    Product & Project:
+      - Associate Product Manager
+      - Product Manager
+      - Technical Product Manager
+      - Product Owner
+      - Product Operations
+      - Project Manager
+      - Project Coordinator
+      - Project Engineer
+      - Program Manager
+      - Technical Program Manager
+      - Program Analyst
+      - Scrum Master
+      - Delivery Analyst
   title_exclude: ["senior", "sr.", "sr ", " iii", " iv", "staff", "principal", "principle",
-                  "pmts", "smts", "lmts", "director", "manager", "vp ",
+                  "pmts", "smts", "lmts", "director", "vp ",
+                  # senior manager titles only - Product/Project Manager roles are wanted
+                  "senior manager", "engineering manager", "general manager", "group product",
+                  "manager ii", "manager iii", "managing ", "phd",
                   "head of", "lead ", "architect", "10+ years"]
   degree_filter: true                  # drop jobs needing a Master's/PhD or a
                                        # non-CS/AI/ML degree; unstated is kept
@@ -195,7 +232,8 @@ filters:
               "noida", "chennai", "kolkata", "ahmedabad", "jaipur", "kochi",
               "trivandrum", "thiruvananthapuram", "coimbatore", "indore", "chandigarh",
               "mohali", "nagpur", "vadodara", "mysore", "mysuru", "bhubaneswar",
-              "visakhapatnam", "lucknow"]
+              "visakhapatnam", "lucknow", "faridabad", "ghaziabad", "bhopal", "surat",
+              "nashik", "mangaluru", "mangalore", "vizag", "greater noida"]
   allow_sponsored: false
 
 # ---- decision model ----

@@ -54,7 +54,7 @@ I hope you're doing well. I'm {my_name}, and I'd love to be considered for {role
 
 [Two or three lines on your current role and the work most relevant to this team.]
 
-I've attached my resume. If there's a fit, I'd be glad to talk.
+{resume_line} If there's a fit, I'd be glad to talk.
 
 Thank you for your time,
 {my_name}
@@ -67,7 +67,7 @@ I'm {my_name}. I'm very interested in the {role} opening at {company} and wanted
 
 [One line on why you're a fit.]
 
-My resume is attached; happy to share anything else that would help.
+{resume_line} Happy to share anything else that would help.
 
 Thanks a lot,
 {my_name}
@@ -83,7 +83,18 @@ Thank you,
 {my_email}"""),
 ]
 
-PLACEHOLDERS = ("name", "first_name", "company", "role", "my_name", "my_email")
+PLACEHOLDERS = ("name", "first_name", "company", "role", "my_name", "my_email", "resume_line")
+RESUME_ATTACHED = "I've attached my resume."
+RESUME_OFFER = "I'd be happy to share my resume."
+# Resume sentences people write by hand, swapped to match the attach checkbox
+# so a template never claims an attachment that isn't there.
+_ATTACHED_PHRASES = [
+    (re.compile(r"my resume is attached[;,]\s*happy to share anything else that would help\.?", re.I),
+     "I'd be happy to share my resume, or anything else that would help."),
+    (re.compile(r"I(?:'|\u2019)ve attached my (?:resume|cv)(?: here| for your reference)?\.?", re.I), RESUME_OFFER),
+    (re.compile(r"(?:please find )?my (?:resume|cv) (?:is )?attached\.?", re.I), RESUME_OFFER),
+    (re.compile(r"(?:please find )?attached (?:is )?my (?:resume|cv)\.?", re.I), RESUME_OFFER),
+]
 FALLBACK = {"name": "there", "first_name": "there", "company": "your company",
             "role": "a suitable role"}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -177,7 +188,7 @@ def _add(rows, seen, cells, db, cutoff) -> None:
                  "last_sent": last, "recent": bool(last and last >= cutoff)})
 
 
-def render(text: str, row: dict, me: str, my_email: str = "") -> str:
+def render(text: str, row: dict, me: str, my_email: str = "", attached: bool = True) -> str:
     name = (row.get("name") or "").strip()
     values = {
         "name": name or FALLBACK["name"],
@@ -186,7 +197,14 @@ def render(text: str, row: dict, me: str, my_email: str = "") -> str:
         "role": (row.get("role") or "").strip() or FALLBACK["role"],
         "my_name": me,
         "my_email": my_email,
+        "resume_line": RESUME_ATTACHED if attached else RESUME_OFFER,
     }
+    if not (row.get("role") or "").strip():
+        # "the {role} opening" would read "the a suitable role opening".
+        text = re.sub(r"\b(?:the|a|an) (\{role\})", r"\1", text, flags=re.I)
+    if not attached:
+        for pat, repl in _ATTACHED_PHRASES:
+            text = pat.sub(repl, text)
     return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text)
 
 
@@ -239,7 +257,7 @@ def start(db_path: Path, email_cfg: dict, me: str, rows: list[dict], template: d
         db.execute("INSERT INTO outreach (batch,email,name,company,role,template,subject,status,error,at)"
                    " VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (batch_id, r["email"], r.get("name"), r.get("company"), r.get("role"),
-                    template["name"], render(template["subject"], r, me, email_cfg["from"]), "skipped",
+                    template["name"], render(template["subject"], r, me, email_cfg["from"], attach is not None), "skipped",
                     "emailed in the last 14 days", now))
     db.commit()
     db.close()
@@ -261,8 +279,8 @@ def _send_all(batch, db_path, email_cfg, password, me, rows, template, attach, d
     try:
         for i, r in enumerate(rows):
             batch["current"] = r["email"]
-            subject = render(template["subject"], r, me, sender)
-            body = render(template["body"], r, me, sender)
+            subject = render(template["subject"], r, me, sender, attachment is not None)
+            body = render(template["body"], r, me, sender, attachment is not None)
             status, error = "sent", None
             try:
                 if smtp is None:

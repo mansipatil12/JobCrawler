@@ -371,6 +371,9 @@ input[type="range"] { width: 100%; accent-color: var(--brand); }
 .tag.mode-Remote { background: var(--new-soft); color: var(--new); }
 .tag.mode-Hybrid { background: var(--warn-soft); color: var(--warn); }
 .tag.fam { background: var(--brand-soft); color: var(--brand-ink); }
+.tag.li { background: color-mix(in srgb, #0a66c2 14%, transparent); color: #0a66c2; }
+:root[data-theme="dark"] .tag.li { color: #5aa9ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag.li { color: #5aa9ff; } }
 
 .job-side { display: flex; align-items: center; gap: 14px; }
 .when { text-align: right; font-size: 12.5px; color: var(--muted); white-space: nowrap; }

@@ -106,7 +106,9 @@ class Store:
         marks = ",".join("?" * len(companies))
         rows = self.db.execute(
             f"""SELECT * FROM jobs WHERE company IN ({marks})
-                AND closed_at IS NULL AND last_seen < ?""",
+                AND closed_at IS NULL AND last_seen < ?
+                -- a LinkedIn/aggregator copy isn't on the company board; it expires on age
+                AND COALESCE(source, '') NOT IN ('linkedin', 'remotive', 'arbeitnow')""",
             (*companies, run_ts),
         ).fetchall()
         for r in rows:

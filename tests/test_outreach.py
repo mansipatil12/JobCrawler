@@ -44,6 +44,18 @@ out = O.render("Hi {first_name}, {role} at {company}. {my_name} <{my_email}>", r
 assert out == "Hi Rahul, Backend Engineer at Startup. Alex <alex@example.com>", out
 assert O.render("Hi {first_name} at {company}", {"email": "x@y.z"}, "M") == "Hi there at your company"
 
+# --- the resume sentence follows the attach checkbox -------------------------------------
+line = "{resume_line} If there's a fit, I'd be glad to talk."
+assert O.render(line, {}, "A", attached=True).startswith("I've attached my resume.")
+assert O.render(line, {}, "A", attached=False).startswith("I'd be happy to share my resume.")
+typed = "I've attached my resume. Thanks!"           # hand-written, no placeholder
+assert O.render(typed, {}, "A", attached=True) == typed
+assert O.render(typed, {}, "A", attached=False) == "I'd be happy to share my resume. Thanks!"
+
+# A blank role doesn't leave "the a suitable role".
+assert O.render("in the {role} opening", {}, "A") == "in a suitable role opening"
+assert O.render("in the {role} opening", {"role": "AI Engineer"}, "A") == "in the AI Engineer opening"
+
 # --- templates ---------------------------------------------------------------------------
 t = O.save_template(db, "Mine", "Hello {company}", "Body {first_name}")
 assert O.save_template(db, "Mine v2", "Hello", "Body", t["id"])["name"] == "Mine v2"
@@ -99,6 +111,15 @@ assert SENT[1]["Subject"] == "Role: Backend Engineer"
 assert "Hi Rahul" in SENT[1].get_body().get_content()
 assert any(part.get_filename() == "resume.pdf" for part in SENT[0].iter_attachments())
 assert O.sent_today(db) == 3
+
+# Without the resume, no attachment and the email doesn't claim one.
+SENT.clear()
+b = wait(O.start(db_path, email_cfg, "A", [{"email": "noattach@x.com"}],
+                 {"name": "T", "subject": "s", "body": "I've attached my resume."}, None,
+                 {"daily_limit": 50, "delay_seconds": 0}))
+assert not list(SENT[0].iter_attachments())
+assert SENT[0].get_body().get_content().strip() == "I'd be happy to share my resume."
+db.execute("DELETE FROM outreach WHERE email='noattach@x.com'"); db.commit()
 
 # --- recently emailed are skipped, and the daily cap holds ------------------------------------
 again = O.parse("priya.sharma@acme.com\nnew@person.com", db)["rows"]

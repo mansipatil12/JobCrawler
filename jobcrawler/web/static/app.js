@@ -14,7 +14,7 @@ let searchIds = null;            // Set of ids from server-side search, or null 
 let shown = PAGE;
 
 const F = {
-  posted: 0, families: new Set(), modes: new Set(), cities: new Set(),
+  posted: 0, families: new Set(), modes: new Set(), cities: new Set(), vias: new Set(),
   company: "", sort: "new",
 };
 
@@ -75,6 +75,7 @@ function passes(j, skip = "") {
   if (skip !== "family" && F.families.size && !F.families.has(j.family || "Other")) return false;
   if (skip !== "mode" && F.modes.size && !F.modes.has(j.mode)) return false;
   if (skip !== "city" && F.cities.size && !F.cities.has(j.city)) return false;
+  if (skip !== "via" && F.vias.size && !F.vias.has(j.via)) return false;
   if (skip !== "company" && F.company && j.company !== F.company) return false;
   if (searchIds && !searchIds.has(j.id)) return false;
   return true;
@@ -158,7 +159,7 @@ function renderActive() {
   const q = $("q").value.trim();
   if (q) pill(`“${q}”`, () => { $("q").value = ""; searchIds = null; });
   if (F.posted) pill({ 1: "Last 24h", 3: "Last 3 days", 7: "This week" }[F.posted], () => { F.posted = 0; syncSegment(); });
-  for (const s of [F.families, F.modes, F.cities]) for (const v of s) pill(v, () => s.delete(v));
+  for (const s of [F.families, F.modes, F.cities, F.vias]) for (const v of s) pill(v, () => s.delete(v));
   if (F.company) pill(F.company, () => { F.company = ""; });
 }
 
@@ -183,6 +184,7 @@ function jobCard(j) {
       <span>${esc(j.city === "Other India" ? (j.location || "India").split(/[;|]/)[0] : j.city)}</span>
       <span class="tag mode-${esc(j.mode)}">${esc(j.mode)}</span>
       ${j.family ? `<span class="tag fam">${esc(j.family)}</span>` : ""}
+      ${j.source === "linkedin" ? '<span class="tag li">LinkedIn</span>' : ""}
     </div>`;
   el.appendChild(main);
   const side = document.createElement("div");
@@ -346,7 +348,7 @@ async function openDrawer(j) {
     </div>
     <div class="d-actions">
       <a class="btn-primary" href="${esc(j.url || "#")}" target="_blank" rel="noopener">
-        Apply on ${esc(j.company)}
+        ${j.source === "linkedin" ? "Open on LinkedIn" : `Apply on ${esc(j.company)}`}
         <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       <button class="btn-ghost" id="copy">Copy link</button>
     </div>
@@ -592,13 +594,28 @@ function effRow(r) {
   return { ...r, company: r.company || $("o-def-company").value.trim(), role: r.role || $("o-def-role").value.trim() };
 }
 
+// Mirrors outreach.render on the server: the resume sentence follows the
+// "Attach my resume" checkbox, including sentences typed by hand.
+const RESUME_ATTACHED = "I've attached my resume.";
+const RESUME_OFFER = "I'd be happy to share my resume.";
+const ATTACHED_PHRASES = [
+  [/my resume is attached[;,]\s*happy to share anything else that would help\.?/gi, "I'd be happy to share my resume, or anything else that would help."],
+  [/I(?:'|\u2019)ve attached my (?:resume|cv)(?: here| for your reference)?\.?/gi, RESUME_OFFER],
+  [/(?:please find )?my (?:resume|cv) (?:is )?attached\.?/gi, RESUME_OFFER],
+  [/(?:please find )?attached (?:is )?my (?:resume|cv)\.?/gi, RESUME_OFFER],
+];
+
 function renderText(text, r) {
   const name = (r.name || "").trim();
+  const attached = $("o-attach").checked && !!O.st?.resume;
   const v = {
     name: name || FALLBACK.name, first_name: name ? name.split(/\s+/)[0] : FALLBACK.first_name,
     company: (r.company || "").trim() || FALLBACK.company, role: (r.role || "").trim() || FALLBACK.role,
     my_name: O.st?.me || "", my_email: O.st?.sender || "",
+    resume_line: attached ? RESUME_ATTACHED : RESUME_OFFER,
   };
+  if (!(r.role || "").trim()) text = text.replace(/\b(?:the|a|an) (\{role\})/gi, "$1");
+  if (!attached) for (const [re, repl] of ATTACHED_PHRASES) text = text.replace(re, repl);
   return text.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 }
 
@@ -764,8 +781,20 @@ async function sendClick() {
       attach_resume: $("o-attach").checked, allow_recent: $("o-recent").checked,
     });
     toast(`Sending ${d.total} ${d.total === 1 ? "email" : "emails"}…`);
+    clearRecipients();
     watchBatch(d.id);
   } catch (e) { $("o-err").textContent = e.message; }
+}
+
+// After a send starts, empty the list so the next batch can be pasted while
+// this one goes out. The template stays as it is.
+function clearRecipients() {
+  $("o-paste").value = "";
+  $("o-def-company").value = "";
+  $("o-def-role").value = "";
+  $("o-recent").checked = false;
+  O.rows = []; O.invalid = [];
+  renderRecipients();
 }
 
 function watchBatch(id) {
@@ -987,6 +1016,7 @@ function update(resetPage = true) {
   if (resetPage) shown = PAGE;
   renderChips("f-family", "family", "family", F.families, [...Object.keys(data.roles), "Other"]);
   renderChips("f-mode", "mode", "mode", F.modes, ["On-site", "Hybrid", "Remote"]);
+  renderChips("f-via", "via", "via", F.vias, ["Company site", "LinkedIn"]);
   renderCities();
   renderCompanies();
   renderActive();
@@ -1041,7 +1071,7 @@ for (const b of $("f-posted").children) {
 $("f-company").onchange = (e) => { F.company = e.target.value; update(); };
 $("sort").onchange = (e) => { F.sort = e.target.value; store.set("jc-sort", F.sort); update(); };
 $("reset").onclick = () => {
-  F.posted = 0; F.families.clear(); F.modes.clear(); F.cities.clear(); F.company = "";
+  F.posted = 0; F.families.clear(); F.modes.clear(); F.cities.clear(); F.vias.clear(); F.company = "";
   $("q").value = ""; searchIds = null; syncSegment(); update();
 };
 $("more").onclick = () => { shown += PAGE; update(false); };
