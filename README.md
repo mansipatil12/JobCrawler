@@ -40,6 +40,95 @@ nothing.
 3. **Store.** New jobs are saved, and jobs that vanished from their board are marked closed.
 4. **Email.** It sends whatever was posted in the last 24 hours that you haven't been sent yet, newest first.
 
+### Architecture
+
+```mermaid
+flowchart TD
+
+subgraph group_crawl["Job discovery"]
+  node_main["CLI scan workflow<br/>[main.py]"]
+  node_adapters["Board adapters<br/>[sources.py]"]
+  node_linkedin["LinkedIn alerts<br/>[linkedin.py]"]
+  node_discovery["Job discovery<br/>[sources.py]"]
+end
+
+subgraph group_match["Filtering and scoring"]
+  node_filters["Role and location filters<br/>[main.py]"]
+  node_relevance["Relevance checks<br/>[relevance.py]"]
+  node_seniority["Seniority checks<br/>[seniority.py]"]
+  node_scorers["Optional scorers<br/>[localmatch.py]"]
+  node_batch["Batch scoring<br/>[batch.py]"]
+  node_llm["LLM scoring client<br/>[llm.py]"]
+  node_cursor["Cursor scorer<br/>[cursor.py]"]
+  node_jev["Scoring backend<br/>[jev.py]"]
+end
+
+subgraph group_state["Persistence and email"]
+  node_store[("Job history<br/>[store.py]")]
+  node_digest["Email digest<br/>[digest.py]"]
+  node_alerts["Job alerts<br/>[alerts.py]"]
+end
+
+subgraph group_personal["Candidate profile"]
+  node_resume["Resume parsing<br/>[resume.py]"]
+end
+
+subgraph group_interface["Dashboard and outreach"]
+  node_settings["Configuration editing<br/>[settings.py]"]
+  node_server["Dashboard API<br/>[server.py]"]
+  node_frontend["Dashboard UI<br/>[app.js]"]
+  node_outreach["Recruiter outreach<br/>[outreach.py]"]
+end
+
+node_user(("Job seeker"))
+node_boards(("Career boards"))
+node_scoring_service(("Scoring providers"))
+node_gmail(("Gmail SMTP"))
+
+node_user -->|"runs scan"| node_main
+node_main -->|"fetches postings"| node_adapters
+node_adapters -->|"reads boards"| node_boards
+node_main -->|"imports alerts"| node_linkedin
+node_main -->|"discovers jobs"| node_discovery
+node_main -->|"filters jobs"| node_filters
+node_filters -->|"checks fit"| node_relevance
+node_filters -->|"checks seniority"| node_seniority
+node_main -.->|"optionally scores"| node_scorers
+node_main -->|"configures scorer"| node_llm
+node_llm -->|"builds batches"| node_batch
+node_llm -.->|"uses backend"| node_cursor
+node_llm -.->|"uses backend"| node_jev
+node_llm -->|"sends requests"| node_scoring_service
+node_main -->|"saves jobs"| node_store
+node_store -->|"returns matches"| node_main
+node_main -->|"prepares digest"| node_digest
+node_digest -->|"sends email"| node_gmail
+node_main -->|"uses alerts"| node_alerts
+node_alerts -->|"uses rendering"| node_digest
+node_user -->|"opens dashboard"| node_server
+node_server -->|"reads job data"| node_store
+node_server -->|"starts crawl"| node_main
+node_frontend -->|"uses dashboard API"| node_server
+node_server -->|"edits configuration"| node_settings
+node_server -->|"supports outreach"| node_outreach
+node_server -->|"parses resume"| node_resume
+node_resume -.->|"optionally enriches"| node_scoring_service
+
+
+classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+class node_main,node_adapters,node_linkedin,node_discovery toneBlue
+class node_filters,node_relevance,node_seniority,node_scorers,node_batch,node_llm,node_cursor,node_jev toneAmber
+class node_store,node_digest,node_alerts toneMint
+class node_resume toneRose
+class node_settings,node_server,node_frontend,node_outreach,node_user,node_boards,node_scoring_service,node_gmail toneIndigo
+```
+
 ## Quick start
 
 Needs **macOS** (the schedule uses `launchd`) and **Python 3.11+**.
