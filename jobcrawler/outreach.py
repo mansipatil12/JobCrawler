@@ -241,13 +241,18 @@ def start(db_path: Path, email_cfg: dict, me: str, rows: list[dict], template: d
     init(db)
     to_send = [r for r in rows if allow_recent or not r.get("recent")]
     skipped = [r for r in rows if r not in to_send]
-    room = int(limits.get("daily_limit", 40)) - sent_today(db)
-    if len(to_send) > room:
+    cap = int(limits.get("daily_limit", 40))      # 0 = no daily limit
+    room = cap - sent_today(db)
+    if cap > 0 and len(to_send) > room:
         raise ValueError(f"that's {len(to_send)} emails but only {max(room, 0)} left today "
                          f"(daily limit {limits.get('daily_limit', 40)}) - send the rest tomorrow")
-    password = (os.environ.get("JOBCRAWLER_SMTP_PASSWORD") or "").replace(" ", "").strip()
+    # Outreach may send from its own Gmail account, with its own App Password.
+    var = "JOBCRAWLER_OUTREACH_SMTP_PASSWORD"
+    if not os.environ.get(var):
+        var = "JOBCRAWLER_SMTP_PASSWORD"
+    password = (os.environ.get(var) or "").replace(" ", "").strip()
     if not password or password.startswith(("paste-your", "your-")):
-        raise ValueError("JOBCRAWLER_SMTP_PASSWORD isn't set - start the dashboard with ./run-web.sh")
+        raise ValueError(f"{var} isn't set - start the dashboard with ./run-web.sh")
     if attach is not None and not attach.exists():
         raise ValueError(f"resume not found at {attach}")
 
