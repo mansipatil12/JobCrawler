@@ -67,7 +67,17 @@ assert C.kind_of("careers@x.com") == "recruiting"
 assert C.kind_of("india-hiring@x.com") == "recruiting"
 assert C.kind_of("talent.acquisition@x.com") == "recruiting"
 assert C.kind_of("info@x.com") == "general"
-assert C.kind_of("accommodations@x.com") == "general"               # a word, not a person
+# Outlook safe-link debris and placeholders.
+assert C.extract_emails("05%7c02%7cjane.doe@acme.com __info@acme.com example@acme.com") == \
+    {"jane.doe@acme.com", "info@acme.com"}
+assert C.kind_of("accommodations@x.com") == "other"                 # a word, not a person
+# Function words inside an address, seen on real sites (Wipro, Sasken, Thoughtworks, Ola).
+assert C.kind_of("helpdesk.recruitment@x.com") == "recruiting"
+for e in ("data.privacy@x.com", "ombuds.person@x.com", "saskenbgv@x.com", "peoplesupport-apac@x.com",
+          "backgroundverification-india@x.com", "olacorporate.support@x.com", "enterprise@x.com"):
+    assert C.kind_of(e) == "other", e
+assert C.kind_of("contact.chennai@x.com") == "general"
+assert C.kind_of("ruchie.khanna@x.com") == "person"
 assert C.kind_of("support@x.com") == "other"
 assert C.kind_of("priya.sharma@x.com") == "person"
 assert C.name_from_local("priya.sharma@x.com") == ("priya", "sharma")
@@ -86,6 +96,15 @@ clearbit = "https://autocomplete.clearbit.com/v1/companies/suggest"
 get = fake({clearbit: Resp(clearbit, data=[{"name": "Zoho Mail", "domain": "zohomail.com"},
                                            {"name": "Zoho", "domain": "zoho.com"}])})
 assert C.resolve_domain("Zoho", [], get) == "zoho.com"                # exact name beats first hit
+get = fake({clearbit: Resp(clearbit, data=[{"name": "HCLTech", "domain": "hclisd.com"},
+                                           {"name": "HCLTech", "domain": "hcltech.com"}])})
+assert C.resolve_domain("HCLTech", [], get) == "hcltech.com"          # the domain that spells the name
+# Not in Clearbit at all: name.com, if its title names the company (redirects followed).
+miss = {clearbit: Resp(clearbit, data=[{"name": "HCLTech", "domain": "hclisd.com"}])}
+get = fake({**miss, "https://hcltech.com": Resp("https://www.hcltech.com/", text="<title>HCLTech | Progress</title>")})
+assert C.resolve_domain("HCLTech", [], get) == "hcltech.com"
+get = fake({**miss, "https://hcltech.com": Resp("https://hcltech.com/", text="<title>Domain for sale</title>")})
+assert C.resolve_domain("HCLTech", [], get) == "hclisd.com"           # a parked page isn't trusted
 assert C.resolve_domain("Nobody", [], fake({clearbit: requests.ConnectionError()})) == ""
 
 # --- crawling the site ----------------------------------------------------------------------
