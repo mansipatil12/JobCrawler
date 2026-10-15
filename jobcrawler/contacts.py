@@ -81,6 +81,16 @@ OTHER = re.compile(r"^(support|help|sales|press|media|pr|privacy|legal|abuse|sec
                    r"compliance|billing|accounts?|finance|invest\w*|ir|partners?|marketing|noreply|"
                    r"no-reply|donotreply|webmaster|postmaster|feedback|care|customer\w*|nodal\w*)$", re.I)
 # Most specific first: a snippet saying "Hiring at X ... Talent Acquisition" is the latter.
+# Words inside an address that give away a function, not a person:
+# helpdesk.recruitment is a hiring inbox, data.privacy and saskenbgv are not.
+RECRUITING_WORD = re.compile(r"career|recruit|talent|hiring|jobs|campus|fresher|resume")
+OTHER_WORD = re.compile(r"privacy|ombuds|support|bgv|verification|accom+odat|investor|legal|complian|security|"
+                        r"grievance|billing|invoic|payable|vendor|procure|sales|marketing|media|press|partner|"
+                        r"enterprise|shared|services|noreply|abuse|alliance|esg|csr|tender")
+GENERAL_WORD = re.compile(r"^(info|contact|hello|enquir|inquir|office|admin|corporate|build|team)|"
+                          r"info|contact|office|desk|global|india|apac|emea")
+# Placeholder addresses written into forms and examples.
+PLACEHOLDER = re.compile(r"^(example|test|sample|name|email|your\w*|user(name)?|abc|xyz|john\.?doe|firstname\.?lastname)$")
 TITLES = [re.compile(p, re.I) for p in (r"talent acquisition", r"recruit\w*", r"human resources",
                                          r"people (?:partner|operations)", r"\bHR\b", r"hiring")]
 
@@ -142,9 +152,33 @@ def resolve_domain(company: str, known: list[dict], get=requests.get) -> str:
         hits = r.json() if r.status_code == 200 else []
     except (requests.RequestException, ValueError):
         hits = []
+    # A domain spelling the name (hcltech.com for HCLTech) beats a same-named
+    # subsidiary (hclisd.com) or parent (zohocorp.com).
+    spelled = [h for h in hits if _org(h.get("domain", "")) == k.replace(" ", "")]
+    if spelled:
+        return spelled[0]["domain"].lower()
+    # Clearbit doesn't know every company (zoho.com, hcltech.com): try the
+    # name as a .com, trusted only if that site's title names the company.
+    guess = _site_named(company, k.replace(" ", "") + ".com", get)
+    if guess:
+        return guess
     exact = [h for h in hits if _key(h.get("name", "")) == k]
     pick = (exact or hits or [None])[0]
     return (pick or {}).get("domain", "").lower()
+
+
+def _site_named(company: str, domain: str, get) -> str:
+    try:
+        r = get(f"https://{domain}", headers=UA, timeout=TIMEOUT, allow_redirects=True)
+    except requests.RequestException:
+        return ""
+    title = re.search(r"<title[^>]*>(.*?)</title>", r.text or "", re.I | re.S) if r.status_code == 200 else None
+    words = _key(company).split()
+    if not title or not words or not all(w in _key(html.unescape(title.group(1))).replace(" ", "")
+                                         for w in words):
+        return ""
+    host = urlparse(r.url or f"https://{domain}").netloc.lower().split(":")[0]
+    return host.removeprefix("www.")
 
 
 def _org(domain: str) -> str:
@@ -166,8 +200,12 @@ def kind_of(email: str) -> str:
     for k, rx in (("recruiting", RECRUITING), ("general", GENERAL), ("other", OTHER)):
         if rx.match(local) or rx.match(base):
             return k
-    if re.search(r"career|recruit|talent|hiring|jobs", local):
+    if RECRUITING_WORD.search(local):
         return "recruiting"
+    if OTHER_WORD.search(local):
+        return "other"
+    if GENERAL_WORD.search(local):
+        return "general"
     return "person" if re.fullmatch(r"[a-z]+[._-][a-z]+|[a-z]{2,}", local) and _looks_personal(local) else "general"
 
 
@@ -191,6 +229,11 @@ def extract_emails(page: str) -> set[str]:
     for e in found:
         e = e.strip(".").lower()
         local, _, dom = e.partition("@")
+        # Junk glued on front: "05%7c02%7cjane.doe" (Outlook safe-links), "__info".
+        local = re.split(r"%[0-9a-f]{2}", local)[-1].lstrip("._-+")
+        e = f"{local}@{dom}"
+        if not local or PLACEHOLDER.match(local):
+            continue
         if dom.rsplit(".", 1)[-1] in NOT_TLD or re.search(r"@\d+x\b|^\d+x@", e) or len(local) > 40:
             continue
         out.add(e)
