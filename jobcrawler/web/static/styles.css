@@ -452,7 +452,7 @@ input[type="range"] { width: 100%; accent-color: var(--brand); }
 .d-co { font-weight: 600; color: var(--muted); font-size: 13.5px; }
 .d-title { margin: 2px 0 0; font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
 .d-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
-.d-actions { display: flex; gap: 10px; margin-bottom: 22px; }
+.d-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
 .d-actions .btn-primary { height: 42px; padding: 0 20px; }
 .d-actions .btn-ghost { height: 42px; }
 .d-section { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 18px; }
@@ -545,6 +545,21 @@ body.view-outreach .nav-actions { margin-left: auto; }
 .o-table tr.recent td.em::after { content: "emailed recently"; margin-left: 6px; font: 700 10px var(--font); color: var(--warn);
                                   background: var(--warn-soft); padding: 1px 5px; border-radius: 4px; }
 .o-table tr.recent.skip { opacity: .5; }
+.f-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.f-co { margin-top: 14px; }
+.f-co-head { display: flex; align-items: baseline; gap: 8px; font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+.f-co-head .dom { font: 500 11.5px var(--mono); color: var(--muted); font-weight: 500; }
+.f-note { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+.f-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 4px;
+         border-top: 1px solid var(--border); font-size: 12.5px; }
+.f-row .em { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-row .who { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-row .who a { color: inherit; }
+.f-tags { display: flex; gap: 4px; }
+.tag.c-found { background: var(--new-soft); color: var(--new); }
+.tag.c-pattern { background: var(--brand-soft); color: var(--brand-ink); }
+.tag.c-guessed { background: var(--warn-soft); color: var(--warn); }
+.f-row.dim { opacity: .6; }
 .t-bar { display: flex; gap: 8px; align-items: center; }
 .t-bar .select { flex: 1; }
 .dirty { font-size: 11.5px; font-weight: 700; color: var(--warn); background: var(--warn-soft); padding: 2px 8px; border-radius: 6px; }

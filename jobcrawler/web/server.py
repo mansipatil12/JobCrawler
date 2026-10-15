@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import queue
 import re
 import threading
@@ -19,6 +20,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 
+from .. import contacts as contacts_mod
 from .. import outreach as outreach_mod
 from .. import settings as settings_mod
 from .. import sources  # noqa: F401 - tests patch sources.fetch_company through here
@@ -385,6 +387,12 @@ def _me(c: dict) -> str:
         return ""
 
 
+def _outreach_email(c: dict) -> dict:
+    """The digest's SMTP settings, sent from outreach.from when it's set."""
+    e = c.get("email", {})
+    return {**e, "from": (c.get("outreach") or {}).get("from") or e.get("from", "")}
+
+
 def _limits(c: dict) -> dict:
     o = c.get("outreach") or {}
     return {"daily_limit": int(o.get("daily_limit", 40)), "delay_seconds": float(o.get("delay_seconds", 4))}
@@ -433,7 +441,7 @@ def outreach_state():
         "sent_today": outreach_mod.sent_today(db),
         **lim,
         "me": _me(c),
-        "sender": c.get("email", {}).get("from", ""),
+        "sender": _outreach_email(c)["from"],
         "resume": (ROOT / c.get("resume_path", "resume.pdf")).exists(),
         "resume_name": Path(c.get("resume_path", "resume.pdf")).name,
         "placeholders": list(outreach_mod.PLACEHOLDERS),
@@ -466,7 +474,7 @@ def parse_recipients(body: Paste):
 @app.post("/api/outreach/preview")
 def preview_email(body: Preview):
     c = cfg()
-    me, sender = _me(c), c.get("email", {}).get("from", "")
+    me, sender = _me(c), _outreach_email(c)["from"]
     row = body.row.model_dump()
     att = body.attach_resume
     return {"subject": outreach_mod.render(body.template.subject, row, me, sender, att),
@@ -476,9 +484,13 @@ def preview_email(body: Preview):
 @app.post("/api/outreach/send")
 def send_outreach(body: Send):
     c = cfg()
+    sender = _outreach_email(c)["from"]
+    if sender != c["email"]["from"] and not os.environ.get("JOBCRAWLER_OUTREACH_SMTP_PASSWORD"):
+        _bad(ValueError(f"add the App Password for {sender} to run.sh as "
+                        "JOBCRAWLER_OUTREACH_SMTP_PASSWORD, then restart ./run-web.sh"))
     try:
         batch = outreach_mod.start(
-            DB_PATH, c["email"], _me(c), [r.model_dump() for r in body.recipients],
+            DB_PATH, _outreach_email(c), _me(c), [r.model_dump() for r in body.recipients],
             body.template.model_dump(),
             (ROOT / c.get("resume_path", "resume.pdf")) if body.attach_resume else None,
             _limits(c), body.allow_recent)
@@ -502,6 +514,46 @@ def cancel_batch(bid: str):
         raise HTTPException(status_code=404, detail="unknown batch")
     b["cancel"] = True
     return {"cancelling": bid}
+
+
+# --- contact finder ---------------------------------------------------------------------
+class Find(BaseModel):
+    text: str
+    refresh: bool = False
+
+
+def _contact_opts(c: dict) -> dict:
+    o = dict(c.get("contacts") or {})
+    for k in ("brave_api_key", "hunter_api_key"):        # env wins, so keys can stay out of config.yaml
+        env = os.environ.get("JOBCRAWLER_" + k.upper())
+        if env:
+            o[k] = env
+    return o
+
+
+@app.post("/api/contacts/find")
+def find_contacts(body: Find):
+    c = cfg()
+    try:
+        job = contacts_mod.start(DB_PATH, contacts_mod.parse_request(body.text), _contact_opts(c),
+                                 c.get("companies", []), body.refresh)
+    except ValueError as e:
+        _bad(e)
+    return {"id": job["id"], "total": job["total"]}
+
+
+@app.get("/api/contacts/find/{jid}")
+def find_status(jid: str):
+    j = contacts_mod.JOBS.get(jid)
+    if not j:
+        raise HTTPException(status_code=404, detail="unknown search")
+    return j
+
+
+@app.get("/api/contacts/sources")
+def contact_sources():
+    o = _contact_opts(cfg())
+    return {"website": True, "search": bool(o.get("brave_api_key")), "hunter": bool(o.get("hunter_api_key"))}
 
 
 @app.get("/api/search")

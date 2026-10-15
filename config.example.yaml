@@ -279,8 +279,22 @@ alerts:
   max_per_alert: 15
 
 # ---- recruiter outreach (Outreach tab) ----
-# Each recruiter gets their own email from email.from, one at a time.
+# Each recruiter gets their own email from outreach.from (default email.from), one at a time.
 outreach:
-  daily_limit: 40          # most outreach emails per day; Gmail flags sudden bulk sending
+  # from: you.outreach@gmail.com  # send outreach from another Gmail; its App Password goes in
+  #                               # JOBCRAWLER_OUTREACH_SMTP_PASSWORD in run.sh
+  daily_limit: 40          # most outreach emails per day (0 = no limit); Gmail flags sudden bulk sending
   delay_seconds: 4         # pause between emails
   # my_name: "Your Name"   # signature for {my_name}; defaults to the name on your resume
+
+# ---- contact finder (Outreach tab -> Find contacts) ----
+# Finds careers inboxes and recruiter addresses for companies you name. The
+# company's own website is always searched (robots.txt honoured); the two keys
+# below are optional and widen the search. No mailbox is ever probed over SMTP.
+contacts:
+  max_pages: 15            # pages read per company website
+  cache_days: 30           # reuse a company's results for this long ("Search again" skips it)
+  # brave_api_key: ""      # Brave Search API (api.search.brave.com, free tier) -
+  #                        # finds "@company.com" addresses in public pages
+  # hunter_api_key: ""     # Hunter.io (free: 25 searches/month) - named recruiters
+  #                        # and the company's address format

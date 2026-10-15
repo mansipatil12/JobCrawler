@@ -351,12 +351,14 @@ async function openDrawer(j) {
         ${j.source === "linkedin" ? "Open on LinkedIn" : `Apply on ${esc(j.company)}`}
         <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       <button class="btn-ghost" id="copy">Copy link</button>
+      <button class="btn-ghost" id="find-emails">Find recruiter emails</button>
     </div>
     <div class="d-section"><h4>About the role</h4><div class="d-desc clamp" id="d-desc"><div class="skeleton"></div></div>
       <button class="link" id="d-more" hidden>Read full description</button></div>`);
   $("copy").onclick = async () => {
     try { await navigator.clipboard.writeText(j.url); toast("Link copied"); } catch { toast("Couldn't copy"); }
   };
+  $("find-emails").onclick = () => findForJob(j);
   $("scrim").hidden = false;
   $("drawer").classList.add("open");
   $("drawer").setAttribute("aria-hidden", "false");
@@ -623,8 +625,11 @@ async function loadOutreach() {
   try { O.st = await api("GET", "/api/outreach"); } catch (e) { toast(e.message); return; }
   $("o-sender").textContent = O.st.sender || "your Gmail";
   $("o-today").textContent = O.st.sent_today;
+  const capped = O.st.daily_limit > 0;
   $("o-limit").textContent = O.st.daily_limit;
-  $("o-quota-fill").style.width = `${Math.min(100, (O.st.sent_today / O.st.daily_limit) * 100)}%`;
+  $("o-limit").parentElement.hidden = !capped;
+  $("o-quota-fill").parentElement.hidden = !capped;
+  if (capped) $("o-quota-fill").style.width = `${Math.min(100, (O.st.sent_today / O.st.daily_limit) * 100)}%`;
   if (!O.tpl || !O.st.templates.some((t) => t.id === O.tpl.id)) {
     if (!O.tpl || O.tpl.id) selectTemplate(O.st.templates[0]);
   }
@@ -635,6 +640,7 @@ async function loadOutreach() {
   if (!O.st.resume) $("o-attach").checked = false;
   renderLog();
   renderPreview();
+  loadSources();
   if (O.st.running && !O.poll) watchBatch(O.st.running);
 }
 
@@ -741,7 +747,8 @@ function renderPreview() {
 }
 
 function updateSendBar() {
-  const n = sendable().length, left = O.st ? O.st.daily_limit - O.st.sent_today : 0;
+  const n = sendable().length, capped = !O.st || O.st.daily_limit > 0;
+  const left = !O.st ? 0 : capped ? O.st.daily_limit - O.st.sent_today : Infinity;
   const btn = $("o-send");
   disarm();
   if (O.sending) return;
@@ -749,7 +756,7 @@ function updateSendBar() {
   const secs = Math.round(n * (O.st?.delay_seconds ?? 4));
   $("send-info").innerHTML = !n ? "Add recruiters to send."
     : n > left ? `<b>${n}</b> emails, but only <b>${Math.max(left, 0)}</b> left today.`
-    : `<b>${n}</b> ${n === 1 ? "email" : "emails"} · about ${secs < 60 ? `${secs}s` : `${Math.ceil(secs / 60)} min`} · ${left - n} left today after`;
+    : `<b>${n}</b> ${n === 1 ? "email" : "emails"} · about ${secs < 60 ? `${secs}s` : `${Math.ceil(secs / 60)} min`} ${capped ? ` · ${left - n} left today after` : ""}`;
   btn.querySelector("span").textContent = n ? `Send ${n}` : "Send";
 }
 
@@ -853,6 +860,114 @@ async function saveTemplate() {
 }
 
 // --- crawl history ------------------------------------------------------------------------------
+// --- contact finder ---------------------------------------------------------------------------------------
+const FC = { poll: null, results: [], picked: new Set(), seen: new Set() };
+const KIND = { recruiting: "careers inbox", person: "person", general: "general inbox", other: "not for hiring" };
+const CONF = {
+  found: "Published on the page linked — real address",
+  pattern: "Built from the company's address format, seen on several real addresses",
+  guessed: "A guess from the name — may bounce",
+};
+
+async function loadSources() {
+  try {
+    const s = await api("GET", "/api/contacts/sources");
+    $("f-sources").textContent = ["website", s.search && "search", s.hunter && "hunter"].filter(Boolean).join(" + ");
+  } catch { /* the hint is cosmetic */ }
+}
+
+async function findClick() {
+  const text = $("f-input").value.trim();
+  if (!text || FC.poll) return;
+  let job;
+  try { job = await api("POST", "/api/contacts/find", { text, refresh: $("f-refresh").checked }); }
+  catch (e) { toast(e.message); return; }
+  FC.results = []; FC.picked.clear(); FC.seen.clear();
+  $("f-go").disabled = true; $("f-progress").hidden = false;
+  renderFound();
+  const tick = async () => {
+    let j;
+    try { j = await api("GET", `/api/contacts/find/${job.id}`); } catch { j = { state: "done", results: FC.results }; }
+    FC.results = j.results;
+    $("f-prog-fill").style.width = `${(j.done / j.total) * 100}%`;
+    $("f-prog-text").textContent = j.state === "done" ? "" : `Searching ${j.current || "…"} (${j.done + 1} of ${j.total})`;
+    renderFound();
+    if (j.state === "done") {
+      clearInterval(FC.poll); FC.poll = null;
+      $("f-go").disabled = false; $("f-progress").hidden = true;
+    }
+  };
+  FC.poll = setInterval(tick, 1000);
+  tick();
+}
+
+function renderFound() {
+  const box = $("f-results");
+  box.innerHTML = "";
+  for (const res of FC.results) {
+    const sec = document.createElement("div");
+    sec.className = "f-co";
+    sec.innerHTML = `<div class="f-co-head">${esc(res.company)}
+        ${res.domain ? `<span class="dom">${esc(res.domain)}${res.pattern ? ` · ${esc(res.pattern)}` : ""}${res.cached ? " · saved results" : ""}</span>` : ""}</div>
+      ${(res.notes || []).map((n) => `<div class="f-note">${esc(n)}</div>`).join("")}
+      ${res.contacts.length ? "" : res.domain ? `<div class="f-note">No addresses found.</div>` : ""}`;
+    for (const c of res.contacts) {
+      if (!FC.seen.has(c.email)) {          // tick the trustworthy ones the first time they appear
+        FC.seen.add(c.email);
+        if (c.confidence !== "guessed" && c.kind !== "other") FC.picked.add(c.email);
+      }
+      const row = document.createElement("label");
+      row.className = "f-row" + (c.kind === "other" || c.confidence === "guessed" ? " dim" : "");
+      const who = [c.name, c.title, c.note].filter(Boolean).join(" · ");
+      row.innerHTML = `<input type="checkbox" ${FC.picked.has(c.email) ? "checked" : ""}>
+        <div style="min-width:0"><div class="em" title="${esc(c.email)}">${esc(c.email)}</div>
+          <div class="who">${esc(who || KIND[c.kind] || "")}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source</a>` : ""}</div></div>
+        <div class="f-tags"><span class="tag">${esc(KIND[c.kind] || c.kind)}</span>
+          <span class="tag c-${esc(c.confidence)}" title="${esc(CONF[c.confidence] || "")}">${esc(c.confidence)}</span></div>`;
+      row.querySelector("input").onchange = (e) => {
+        if (e.target.checked) FC.picked.add(c.email); else FC.picked.delete(c.email);
+        row.classList.toggle("dim", !e.target.checked && (c.kind === "other" || c.confidence === "guessed"));
+        updateAddBar();
+      };
+      sec.appendChild(row);
+    }
+    box.appendChild(sec);
+  }
+  updateAddBar();
+}
+
+function updateAddBar() {
+  const n = FC.picked.size;
+  $("f-add-bar").hidden = !FC.results.some((r) => r.contacts.length);
+  $("f-add-info").textContent = `${n} selected`;
+  $("f-add").disabled = !n;
+}
+
+function addFound() {
+  const have = new Set(O.rows.map((r) => r.email));
+  const lines = [];
+  for (const res of FC.results) for (const c of res.contacts) {
+    if (FC.picked.has(c.email) && !have.has(c.email)) {
+      lines.push([c.email, (c.name || "").replace(/,/g, " "), res.company.replace(/,/g, " ")].join(", "));
+      have.add(c.email);
+    }
+  }
+  if (!lines.length) { toast("Already in the recruiter list"); return; }
+  const cur = $("o-paste").value.replace(/\s+$/, "");
+  $("o-paste").value = (cur ? cur + "\n" : "") + lines.join("\n");
+  parsePaste();
+  toast(`Added ${lines.length} ${lines.length === 1 ? "address" : "addresses"}`);
+}
+
+function findForJob(j) {
+  closeDrawer();
+  setView("outreach");
+  $("f-input").value = j.company;
+  if (!$("o-def-role").value.trim()) $("o-def-role").value = j.title;
+  $("find-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  findClick();
+}
+
 const ICONS = {
   ok: '<path d="m5 12 5 5 9-10"/>',
   partial: '<path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
@@ -1105,6 +1220,9 @@ armDelete($("t-del"), async () => {
 });
 $("t-save").onclick = saveTemplate;
 $("o-send").onclick = sendClick;
+$("f-go").onclick = findClick;
+$("f-add").onclick = addFound;
+$("f-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) findClick(); });
 $("o-cancel").onclick = () => { if (O.sending) api("POST", `/api/outreach/batch/${O.sending}/cancel`).catch(() => {}); };
 $("open-settings").onclick = openSettings;
 $("manage-settings").onclick = openSettings;

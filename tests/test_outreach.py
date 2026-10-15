@@ -132,6 +132,11 @@ try:
     raise AssertionError("daily cap ignored")
 except ValueError as e:
     assert "left today" in str(e)
+# daily_limit 0 turns the cap off.
+b = wait(O.start(db_path, email_cfg, "M", [{"email": f"nocap{i}@x.com"} for i in range(6)], tpl, None,
+                 {"daily_limit": 0, "delay_seconds": 0}))
+assert b["sent"] == 6, b
+db.execute("DELETE FROM outreach WHERE email LIKE 'nocap%'"); db.commit()
 
 # --- a rejected Gmail login stops the batch instead of failing every address ------------------
 FakeSMTP.fail_login = True

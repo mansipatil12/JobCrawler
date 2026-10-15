@@ -1,4 +1,4 @@
-"""Every source must have a working expiry path. Company boards expire by
+ """Every source must have a working expiry path. Company boards expire by
 absence; aggregators have no presence signal, so they expire by age."""
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

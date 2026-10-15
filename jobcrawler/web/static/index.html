@@ -228,6 +228,25 @@
 
   <div class="o-grid">
     <div class="o-col">
+      <div class="card" id="find-card">
+        <div class="card-head"><span>Find contacts</span><span class="hint" id="f-sources">website</span></div>
+        <textarea class="field area" id="f-input" rows="3" spellcheck="false"
+          placeholder="Company names, one per line or comma-separated&#10;Razorpay, Zoho, Freshworks&#10;Postman postman.com: Priya Sharma, Rahul Mehta   (domain and recruiter names optional)"></textarea>
+        <div class="f-bar">
+          <label class="inline-check"><input type="checkbox" id="f-refresh"> Search again (ignore saved results)</label>
+          <button class="btn-primary sm" id="f-go"><span>Find emails</span></button>
+        </div>
+        <div class="o-progress" id="f-progress" hidden>
+          <div class="progress-bar"><i id="f-prog-fill"></i></div>
+          <div class="o-prog-row"><span id="f-prog-text"></span></div>
+        </div>
+        <div id="f-results"></div>
+        <div class="f-bar" id="f-add-bar" hidden>
+          <span class="muted small" id="f-add-info"></span>
+          <button class="btn-ghost" id="f-add">Add to recruiters</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-head"><span>1 · Recruiters</span><span class="hint" id="o-count-chip">0 valid</span></div>
         <textarea class="field area" id="o-paste" rows="6" spellcheck="false"
