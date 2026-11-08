@@ -219,6 +219,3 @@ for t in tests/test_*.py; do ./.venv/bin/python "$t"; done
   give none, so the experience and degree filters can't check them, and those
   jobs are kept.
 
-## License
-
-MIT. See [LICENSE](LICENSE).
