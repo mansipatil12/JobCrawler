@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo/logo-wordmark.png" alt="JobCrawler" width="360">
+</p>
+
 # JobCrawler
 
 **A personal job crawler for India-based tech roles.** Twice a day, JobCrawler
@@ -7,6 +11,13 @@ last 24 hours.
 
 It runs on your own Mac. It needs no server and no paid API, and it tracks
 nothing.
+
+<p align="center">
+  <a href="docs/jobcrawler-demo.mp4" title="Watch the 22-second voiceover video (with sound)">
+    <img src="docs/jobcrawler-demo.gif" alt="JobCrawler demo: crawl 100+ careers pages, filter the noise, get one email twice a day" width="720">
+  </a>
+  <br><sub>▶ <a href="docs/jobcrawler-demo.mp4">Watch with voiceover (22s, mp4)</a></sub>
+</p>
 
 ---
 
